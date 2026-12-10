@@ -882,6 +882,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (menu.classList.contains('menu--popover')) setBackdropVisible(true);
 
         showPanel(panel);
+
+        // the Buy bar can come to rest near the top of the screen, with no room above it
+        var bar = menu.closest('.object-bar');
+        if (bar) menu.classList.toggle('opens-down', bar.getBoundingClientRect().top < panel.offsetHeight + 20);
     }
 
     // group is a .object-bar__customise-group; there is no per-group toggle label to sync

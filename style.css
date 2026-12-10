@@ -94,6 +94,8 @@ Text Domain: sufo
 
     /* Component & effect tokens */
     --header-height: calc(var(--space-px-40) + var(--space-5));
+    --object-bar-height: 40px;
+    --footer-cta-height: calc(var(--section-pad-lg) + var(--rhythm-block));
     --shadow-default: 2px 2px 20px 0 rgb(135 134 131 / 6%);
     --backdrop-blur: 6px;
     --backdrop-blur-scrim: 16px;
@@ -559,21 +561,38 @@ figure+.wp-block-heading {
 
 /* Footer */
 
+/* the footer's first line, kept apart from the rest so the Buy bar can rest on it */
+.footer-cta {
+    position: relative;
+    z-index: 999; /* covers the header, the language switch and the corner sign */
+    margin-top: calc(var(--header-height) * -1);
+    padding: var(--section-pad-lg) var(--section-pad-md) 0;
+}
+
+.footer-cta ul,
+.footer-cta li {
+    margin-bottom: 0;
+}
+
+/* leaves room for the Buy bar beside the tagline, which wraps if it has to */
+.page-wrap:has(.object-bar) .footer-cta li {
+    max-width: calc(100% - 440px);
+}
+
 .footer {
     position: relative;
-    margin-top: calc(var(--header-height) * -1);
     z-index: 999;
 }
 
 .footer-container {
-    padding: var(--section-pad-lg) var(--section-pad-md) var(--space-px-40);
-    min-height: 100svh;
+    padding: var(--rhythm-block) var(--section-pad-md) var(--space-px-40);
+    min-height: calc(100svh - var(--footer-cta-height));
     display: flex;
     flex-direction: column;
     gap: var(--space-15);
 }
 
-.footer [aria-label="Tagline"] a:hover {
+.footer-cta a:hover {
     color: var(--scheme-accent);
 }
 
@@ -1456,7 +1475,8 @@ details {
     position: sticky;
     align-self: flex-start;
     margin-left: var(--section-pad-md);
-    margin-bottom: calc(-1 * (var(--space-5) + var(--space-1)));
+    height: var(--object-bar-height);
+    margin-bottom: calc(-1 * var(--object-bar-height));
     bottom: var(--space-5);
     z-index: 20;
 }
@@ -1469,17 +1489,27 @@ details {
     color: var(--scheme-accent);
 }
 
+/* sticks to the bottom of the screen, then comes to rest level with the tagline */
 .object-bar {
     position: sticky;
     align-self: flex-end;
-    margin-right: var(--section-pad-md);
     bottom: var(--space-5);
-    z-index: 20;
+    z-index: 1000;
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     gap: var(--space-1);
+    box-sizing: border-box;
+    height: var(--object-bar-height);
     padding: var(--space-1);
-    height: 100%;
+    /* top and bottom add up to minus its height, so it takes no room and centres on the last line */
+    margin: calc((var(--rhythm-block) + var(--object-bar-height)) / -2) var(--section-pad-md) calc((var(--rhythm-block) - var(--object-bar-height)) / 2) 0;
+}
+
+.object-bar .menu.opens-down .menu__panel {
+    top: calc(100% + var(--space-2));
+    bottom: auto;
+    background-color: var(--color-white-90); /* it opens over the dark footer */
 }
 
 .object-bar[class*="scheme-"] {
@@ -1625,7 +1655,8 @@ details {
 
 /* Bottom Navigation Menu */
 
-.bottom-nav__menu {
+/* phones only; doubled class so .menu--popover below can't show it on desktop */
+.bottom-nav__menu.menu--popover {
     display: none;
     height: 100%;
     align-items: center;
@@ -2249,12 +2280,16 @@ details {
 }
 
 /* the same sign, small, above the Buy button while the big one is off screen */
-.object-bar .corner-sign {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + var(--space-2));
+.corner-sign {
+    --corner-height: calc(var(--space-20) + var(--space-5));
+    position: sticky;
+    align-self: flex-end;
+    bottom: calc(var(--space-5) + var(--object-bar-height) + var(--space-2));
+    z-index: 20;
+    flex-shrink: 0;
     width: var(--space-20);
-    height: calc(var(--space-20) + var(--space-5));
+    height: var(--corner-height);
+    margin: 0 var(--section-pad-md) calc(-1 * var(--corner-height)) 0;
     padding: 0;
     border: 0;
     border-radius: var(--radius-lg);
@@ -2266,12 +2301,12 @@ details {
     animation: opacity var(--animation-slow) both;
 }
 
-.object-bar .corner-sign[hidden],
-.bottom-nav:has([data-menu][data-open]) .object-bar .corner-sign {
+.corner-sign[hidden],
+body:has([data-menu][data-open]) .corner-sign {
     display: none;
 }
 
-.object-bar .corner-sign canvas {
+.corner-sign canvas {
     display: block;
     width: 100%;
     height: 100%;
@@ -2425,6 +2460,40 @@ details {
     }
 }
 
+/* a short window: tighten the footer, so the tagline and Buy bar are still on screen at the very end */
+@media (min-width: 1101px) and (max-height: 960px) {
+    .footer-container {
+        gap: var(--space-5);
+    }
+
+    .footer-bottom {
+        gap: var(--space-5);
+    }
+
+    .footer__logo svg {
+        max-height: calc(100svh - 420px);
+    }
+}
+
+/* no room beside the tagline from here down: the Buy bar rests under it */
+@media (max-width: 1100px) {
+    .page-wrap:has(.object-bar) .footer-cta {
+        padding-bottom: calc(var(--object-bar-height) + var(--space-px-20) * 2);
+    }
+
+    .page-wrap:has(.object-bar) .footer-cta li {
+        max-width: none;
+    }
+
+    .page-wrap:has(.object-bar) ~ .footer .footer-container {
+        padding-top: var(--space-px-20);
+    }
+
+    .object-bar {
+        margin-block: calc((var(--object-bar-height) + var(--space-px-20)) * -1) var(--space-px-20);
+    }
+}
+
 @media (max-width: 900px) {
     .header-container {
         /* padding-inline: var(--space-px-40); */
@@ -2464,6 +2533,7 @@ details {
 
         /* Component & effect tokens */
         --header-height: calc(var(--space-3) * 3);
+        --object-bar-height: calc(var(--space-5) + var(--space-1));
     }
 
     .section [class*="grid--"],
@@ -2614,21 +2684,28 @@ details {
         padding-inline: var(--space-1);
     }
 
+    /* shares the Buy bar's line, on the right, without taking room */
     .bottom-nav {
         display: flex;
-        justify-content: space-between;
+        flex-shrink: 0;
+        justify-content: flex-end;
         align-items: flex-end;
+        height: var(--object-bar-height);
+        margin-bottom: calc(-1 * var(--object-bar-height));
         padding-inline: var(--section-pad-md);
         position: sticky;
         bottom: var(--space-3);
         z-index: 20;
     }
 
+    .bottom-nav:has([data-menu][data-open]) {
+        z-index: 1001;
+    }
+
     .object-bar {
-        position: relative;
-        bottom: auto;
-        align-self: auto;
-        margin-right: 0;
+        align-self: flex-start;
+        bottom: var(--space-3);
+        margin-inline: var(--section-pad-md) 0;
     }
 
     .object-bar.island .object-bar__price {
@@ -2639,7 +2716,7 @@ details {
         display: none;
     }
 
-    .bottom-nav__menu {
+    .bottom-nav__menu.menu--popover {
         display: inline-flex;
         gap: 0;
     }
@@ -2696,13 +2773,13 @@ details {
         order: -1;
     }
 
-    /* the Buy bar is on the left here, so measure across to the right edge of the screen */
-    .object-bar .corner-sign {
-        --corner-width: calc(var(--space-10) + var(--space-px-20));
-        right: auto;
-        left: calc(100vw - var(--section-pad-md) * 2 - var(--corner-width));
-        width: var(--corner-width);
+    .corner-sign {
+        position: absolute;
+        right: var(--section-pad-md);
+        bottom: calc(100% + var(--space-2));
+        width: calc(var(--space-10) + var(--space-px-20));
         height: calc(var(--space-15) + var(--space-2));
+        margin: 0;
     }
 
     /* two cards side by side are too narrow for the size next to its slider */

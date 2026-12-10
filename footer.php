@@ -1,10 +1,5 @@
-    </div><!-- .page-wrap -->
-
-<div class="glassy" style="position:fixed;left:0;bottom:0;right:0;height:5px;z-index:8675309"></div>
-<footer class="footer scheme-black">
-    <div class="footer-container">
-
-        <div class="footer-top">
+        <?php // the tagline ends .page-wrap rather than starting the footer, so the Buy bar can rest beside it ?>
+        <div class="footer-cta scheme-black">
             <?php if (has_nav_menu('tagline')) : ?>
                 <span aria-label="Tagline">
                     <?php
@@ -17,8 +12,19 @@
                     ?>
                 </span>
             <?php endif; ?>
+        </div>
 
+        <?php if (!empty($args['object_id'])) : ?>
+            <?php get_template_part('template-parts/object-bar', null, ['post_id' => $args['object_id']]); ?>
+        <?php endif; ?>
 
+    </div><!-- .page-wrap -->
+
+<div class="glassy" style="position:fixed;left:0;bottom:0;right:0;height:5px;z-index:8675309"></div>
+<footer class="footer scheme-black">
+    <div class="footer-container">
+
+        <div class="footer-top">
             <div class="footer__nav">
                 <div class="footer__col" aria-label="Studio">
                     <h4 class="footer__label"><?php echo esc_html(sufo_pll__('Studio')); ?></h4>

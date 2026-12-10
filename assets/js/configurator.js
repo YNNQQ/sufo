@@ -1021,7 +1021,8 @@ function initConfigurator(root) {
         corner.setAttribute('aria-label', config.text.cornerSign);
         corner.hidden = true;
         corner.append(small);
-        bar.prepend(corner); // first, so the Configure menu opens over it
+        // not inside the Buy bar: this one slides behind the footer
+        document.querySelector('.bottom-nav').prepend(corner);
 
         mini = createSignView(THREE, small, config.text.placeholder, moveLogo);
         new ResizeObserver(mini.resize).observe(small);
