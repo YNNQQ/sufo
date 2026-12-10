@@ -24,6 +24,7 @@ $config = [
     'maxBytes' => sufo_artwork_max_bytes(),
     'text'     => [
         'placeholder' => sufo_pll__('Your logo'),
+        'cornerSign'  => sufo_pll__('Configure your sign'),
         'errorType'   => sufo_pll__('Please choose a PNG, JPG or SVG file.'),
         'errorSize'   => sprintf(sufo_pll__('That file is larger than %s MB.'), $max_mb),
         'errorRead'   => sufo_pll__('We could not read that file.'),

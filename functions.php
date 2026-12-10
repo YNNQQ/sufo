@@ -104,6 +104,7 @@ add_action('init', function () {
         'Configurator rotate hint'       => 'Drag to rotate',
         'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
         'Configurator move hint'         => 'Drag your logo to move it',
+        'Configurator corner sign'       => 'Configure your sign',
         'Configurator remove white'      => 'Remove white background',
         'Configurator no 3D'             => 'The 3D preview is not available in this browser.',
         'Configurator preview note'      => 'Preview for illustration. We send you a proof before production.',

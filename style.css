@@ -856,6 +856,11 @@ body .cky-consent-container .cky-consent-bar {
     box-shadow: unset;
 }
 
+/* this site's banner has one wrapper more than theirs, with padding of its own */
+body .cky-consent-container .cky-consent-bar .cky-notice-content-wrapper {
+    padding: 0;
+}
+
 body .cky-consent-bar .cky-notice {
     padding: var(--space-px-20);
     background: var(--scheme-bg);
@@ -978,6 +983,7 @@ body .cky-modal .cky-show-desc-btn {
     font-size: var(--fs-base);
     line-height: var(--lh-default);
     margin-top: var(--rhythm-base);
+    text-decoration: none;
 }
 
 body .cky-modal .cky-horizontal-separator {
@@ -1958,6 +1964,7 @@ details {
 /* two columns like a section--50: controls on the left, the sign on the right */
 .configurator {
     display: flex;
+    scroll-margin-top: var(--header-height);
 }
 
 .configurator>.wp-block-column {
@@ -2239,6 +2246,36 @@ details {
 
 .configurator__help .wp-block-buttons {
     margin-top: var(--space-2);
+}
+
+/* the same sign, small, above the Buy button while the big one is off screen */
+.object-bar .corner-sign {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
+    width: var(--space-20);
+    height: calc(var(--space-20) + var(--space-5));
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-white);
+    outline: var(--outline);
+    outline-offset: var(--outline-offset);
+    box-shadow: var(--shadow-default);
+    cursor: pointer;
+    animation: opacity var(--animation-slow) both;
+}
+
+.object-bar .corner-sign[hidden],
+.bottom-nav:has([data-menu][data-open]) .object-bar .corner-sign {
+    display: none;
+}
+
+.object-bar .corner-sign canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 /* ============================================================ */
@@ -2657,6 +2694,15 @@ details {
     /* so the logo comes first, straight under the sign */
     .configurator__group--logo {
         order: -1;
+    }
+
+    /* the Buy bar is on the left here, so measure across to the right edge of the screen */
+    .object-bar .corner-sign {
+        --corner-width: calc(var(--space-10) + var(--space-px-20));
+        right: auto;
+        left: calc(100vw - var(--section-pad-md) * 2 - var(--corner-width));
+        width: var(--corner-width);
+        height: calc(var(--space-15) + var(--space-2));
     }
 
     /* two cards side by side are too narrow for the size next to its slider */

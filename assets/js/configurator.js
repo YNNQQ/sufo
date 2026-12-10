@@ -24,6 +24,8 @@ const BACK_ANGLE = Math.PI - 0.35;
 const START_ANGLE = -0.6;
 const PICTURE = { width: 800, height: 900, background: '#f7f6f4' }; // sent with the order
 const KEEP_FOR = 24 * 60 * 60 * 1000; // how long a design is kept for someone who left to pay
+const SCROLL_PER_TURN = 4800; // pixels of scrolling that turn the corner sign once around
+const GONE_AT = 0.6; // the corner sign returns when this much of the big preview's height is left on screen
 
 function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -82,6 +84,18 @@ function evenOutSwatch(image) {
 
     context.putImageData(pixels, 0, 0);
     return { canvas, luminance: 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2] };
+}
+
+// evening out a swatch takes a moment, so the big and the corner sign share it
+const swatches = new Map();
+
+function loadSwatch(url) {
+    if (!swatches.has(url)) {
+        const swatch = loadImage(url).then(evenOutSwatch);
+        swatch.catch(() => swatches.delete(url)); // try again next time
+        swatches.set(url, swatch);
+    }
+    return swatches.get(url);
 }
 
 // map textures by real size, so the grain matches on faces and edges
@@ -288,6 +302,12 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
         render();
     }
 
+    // turned this much further than where it was left, without forgetting that; 0 puts it back
+    function spin(extra) {
+        sign.rotation.y = angle + extra;
+        render();
+    }
+
     function turnTo(target) {
         cancelAnimationFrame(tween);
         const from = angle;
@@ -391,8 +411,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
 
     function loadMaterial(url) {
         if (!textures.has(url)) {
-            textures.set(url, loadImage(url).then(image => {
-                const swatch = evenOutSwatch(image);
+            textures.set(url, loadSwatch(url).then(swatch => {
                 const texture = new THREE.CanvasTexture(swatch.canvas);
                 texture.colorSpace = THREE.SRGBColorSpace;
                 texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
@@ -461,6 +480,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
     return {
         resize,
         turnTo,
+        spin,
         picture,
         setColor,
         setArtwork(next) {
@@ -667,6 +687,7 @@ function initConfigurator(root) {
     const offsets = { front: { x: 0, y: 0 }, back: { x: 0, y: 0 } };
     const moveHint = root.querySelector('[data-move-hint]');
     let view = null;
+    let mini = null; // the small sign in the corner, kept looking the same
 
     const barGroup = field => bar.querySelector('.object-bar__customise-group[data-field-key="' + field + '"]');
     const chosen = field => barGroup(field)?.querySelector('.choice-list__option[aria-pressed="true"]');
@@ -709,7 +730,9 @@ function initConfigurator(root) {
         });
         moveHint.hidden = blank || !(images.front || (separate && images.back));
 
-        view?.setColor(config.colors[chosenIndex('colors')] || {});
+        const color = config.colors[chosenIndex('colors')] || {};
+        view?.setColor(color);
+        mini?.setColor(color);
         placeArtwork();
     }
 
@@ -755,7 +778,14 @@ function initConfigurator(root) {
             uploads[side].querySelector('[data-left-value]').value = left;
         });
 
-        view?.setArtwork({ blank, front: images.front, back: images[backFrom], scale, offset });
+        const art = { blank, front: images.front, back: images[backFrom], scale, offset };
+        view?.setArtwork(art);
+        mini?.setArtwork(art);
+    }
+
+    function turnTo(angle) {
+        view?.turnTo(angle);
+        mini?.turnTo(angle);
     }
 
     // the printed size, next to the slider and sent along with the order
@@ -831,7 +861,7 @@ function initConfigurator(root) {
             barGroup('finishes')?.querySelector('.choice-list__option:not([data-hide-sides])')?.click();
         }
         sync();
-        if (image && view) view.turnTo(side === 'back' && !uploads.back.hidden ? BACK_ANGLE : FRONT_ANGLE);
+        if (image) turnTo(side === 'back' && !uploads.back.hidden ? BACK_ANGLE : FRONT_ANGLE);
     }
 
     // a picture of each side as the customer left it, taken as they head to checkout
@@ -918,7 +948,7 @@ function initConfigurator(root) {
         });
         // bring the side being resized into view
         ['pointerdown', 'focus'].forEach(type => slider(side).addEventListener(type, () => {
-            if (view && !uploads.back.hidden) view.turnTo(side === 'back' ? BACK_ANGLE : FRONT_ANGLE);
+            if (!uploads.back.hidden) turnTo(side === 'back' ? BACK_ANGLE : FRONT_ANGLE);
         }));
         upload.querySelector('[data-remove]').addEventListener('click', () => {
             input.value = '';
@@ -944,7 +974,8 @@ function initConfigurator(root) {
     document.addEventListener('sufo:selection', sync);
     sync();
 
-    // three.js is only fetched once the section is nearly on screen
+    // three.js is fetched once the page itself has loaded, so it never holds that up,
+    // or sooner for someone who gets near this section first
     const observer = new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) loadView();
     }, { rootMargin: '600px' });
@@ -955,16 +986,66 @@ function initConfigurator(root) {
         if (viewRequested) return;
         viewRequested = true;
         observer.disconnect();
+        let three;
         try {
-            const THREE = await import('./vendor/three.module.min.js');
-            view = createSignView(THREE, canvas, config.text.placeholder, moveLogo);
+            three = await import('./vendor/three.module.min.js');
+            view = createSignView(three, canvas, config.text.placeholder, moveLogo);
             new ResizeObserver(view.resize).observe(canvas);
             root.classList.add('is-ready');
             sync();
         } catch (error) {
             console.error('sufo configurator:', error);
             root.classList.add('is-unsupported');
+            return;
         }
+        try {
+            followAlong(three);
+        } catch (error) {
+            console.warn('sufo configurator:', error); // the big preview works without it
+        }
+    }
+    if (document.readyState === 'complete') loadView();
+    else window.addEventListener('load', loadView);
+
+    // While the big sign is out of view, a small one sits above the Buy button and
+    // turns as the page moves. It is drawn separately, so it can show up while part
+    // of the big one is still on screen.
+    function followAlong(THREE) {
+        const stage = canvas.parentElement;
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const corner = document.createElement('button');
+        const small = document.createElement('canvas');
+        corner.type = 'button';
+        corner.className = 'corner-sign';
+        corner.title = config.text.cornerSign;
+        corner.setAttribute('aria-label', config.text.cornerSign);
+        corner.hidden = true;
+        corner.append(small);
+        bar.prepend(corner); // first, so the Configure menu opens over it
+
+        mini = createSignView(THREE, small, config.text.placeholder, moveLogo);
+        new ResizeObserver(mini.resize).observe(small);
+        sync(); // dress it like the big one
+
+        function follow() {
+            const { top, bottom, height } = stage.getBoundingClientRect();
+            const returnAt = height * GONE_AT;
+            const past = bottom < returnAt; // scrolled well on beyond it
+            const away = past || top >= window.innerHeight; // or not reached yet
+            corner.hidden = !away;
+            if (away && !still.matches) {
+                // pixels scrolled since the top of the page, or since passing the big sign
+                const scrolled = past ? returnAt - bottom : window.scrollY;
+                mini.spin(scrolled / SCROLL_PER_TURN * Math.PI * 2);
+            }
+        }
+
+        corner.addEventListener('click', () => {
+            root.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' });
+        });
+        window.addEventListener('scroll', follow, { passive: true });
+        window.addEventListener('resize', follow);
+        follow();
     }
 
     // after paying the design is done with; coming back any other way from
