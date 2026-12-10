@@ -2246,15 +2246,26 @@ details {
         order: -1;
     }
 
+    /* short enough that the size slider below fits on screen with the sign */
     .configurator__stage {
         position: relative;
         top: auto;
-        height: 56svh;
+        height: 46svh;
         min-height: var(--width-5);
+    }
+
+    /* so the logo comes first, straight under the sign */
+    .configurator__group--logo {
+        order: -1;
     }
 
     .configurator__drop-hint {
         min-height: 4lh;
+    }
+
+    /* a card on its own is wide enough for the warning in two lines */
+    .configurator__upload:has(+ .configurator__upload[hidden]) .configurator__drop-hint {
+        min-height: 2lh;
     }
 
     /* two cards side by side are too narrow for the size next to its slider */

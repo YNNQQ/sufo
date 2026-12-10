@@ -46,7 +46,7 @@ $config = [
             </div>
             <?php endforeach; ?>
 
-            <div class="configurator__group">
+            <div class="configurator__group configurator__group--logo">
                 <span class="configurator__label h6"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
 
                 <div class="configurator__uploads">
