@@ -937,6 +937,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         var priceValue = bar.querySelector('[data-price-value]');
         if (priceValue) priceValue.textContent = '€' + formatPrice(total);
+
+        // the 3D configurator mirrors these choices and listens for this
+        document.dispatchEvent(new CustomEvent('sufo:selection'));
     }
 
     function initMenu(menu) {

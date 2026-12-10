@@ -45,7 +45,8 @@ $language_links = sufo_language_links();
             </div>
         </div>
 
-        <form class="object-bar__checkout" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-checkout-form>
+        <?php // multipart + id: the configurator's logo upload lives elsewhere on the page and joins this form ?>
+        <form class="object-bar__checkout" id="sufo-checkout-form" method="post" enctype="multipart/form-data" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-checkout-form>
             <input type="hidden" name="action" value="sufo_checkout">
             <input type="hidden" name="post_id" value="<?php echo esc_attr($post_id); ?>">
             <?php wp_nonce_field('sufo_checkout_' . $post_id, 'sufo_checkout_nonce'); ?>

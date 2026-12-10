@@ -1607,6 +1607,243 @@ details {
 }
 
 /* ============================================================ */
+/* SECTION: CONFIGURATOR */
+
+/* two columns like a section--50: controls on the left, the sign on the right */
+.configurator {
+    display: flex;
+}
+
+.configurator>.wp-block-column {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.configurator__stage {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-5));
+    height: min(720px, calc(100svh - var(--header-height) - var(--space-10)));
+    min-height: var(--width-7);
+    background-color: var(--color-white);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.configurator__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    /* horizontal swipes turn the sign, vertical ones still scroll the page */
+    touch-action: pan-y;
+    opacity: 0;
+    transition: opacity var(--animation-slow);
+}
+
+.configurator.is-ready .configurator__canvas {
+    opacity: 1;
+}
+
+.configurator__canvas.is-dragging {
+    cursor: grabbing;
+}
+
+.configurator__hint {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    pointer-events: none;
+}
+
+.configurator__note {
+    position: absolute;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-2);
+    pointer-events: none;
+}
+
+.configurator__fallback {
+    display: none;
+    position: absolute;
+    inset: 50% var(--space-4) auto;
+    text-align: center;
+}
+
+.configurator.is-unsupported .configurator__fallback {
+    display: block;
+}
+
+.configurator.is-unsupported .configurator__canvas,
+.configurator.is-unsupported .configurator__hint {
+    display: none;
+}
+
+.configurator__panel {
+    gap: var(--space-3);
+}
+
+.configurator__controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.configurator__intro .wp-block-heading:last-child,
+.configurator__intro p:last-child {
+    margin-bottom: 0;
+}
+
+.configurator__intro h2 {
+    margin-bottom: var(--space-3);
+}
+
+.configurator__intro h5 {
+    margin-bottom: var(--space-2);
+}
+
+.configurator__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.configurator__group[hidden],
+.configurator .configurator__upload[hidden],
+.configurator__error[hidden] {
+    display: none;
+}
+
+.configurator__label,
+.configurator__note,
+.configurator__drop .h6,
+.configurator__size .h6,
+.configurator__error {
+    margin-bottom: 0;
+}
+
+.configurator__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.configurator__option {
+    outline: var(--outline);
+    padding-block: var(--space-1);
+}
+
+.configurator__option[aria-pressed="true"] {
+    background-color: var(--btn-highlight-bg);
+    color: var(--btn-highlight-fg);
+}
+
+.configurator__price {
+    opacity: 0.7;
+}
+
+/* one card per side, next to each other, so a second logo adds no height */
+.configurator__uploads {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+}
+
+.configurator .configurator__upload {
+    gap: var(--space-1);
+    margin-top: 0;
+    background-color: var(--color-white);
+}
+
+.configurator__drop {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    padding: var(--space-2);
+    border: 1px dashed var(--color-grey);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: border-color var(--animation-fast), background-color var(--animation-fast);
+}
+
+.configurator__drop:hover,
+.configurator__drop:focus-within,
+.configurator__drop.is-over {
+    border-color: var(--color-black);
+}
+
+/* visually hidden, still reachable by keyboard */
+.configurator__drop input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    opacity: 0;
+}
+
+.configurator__drop-title {
+    font-size: var(--fs-sm);
+    color: var(--scheme-accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.configurator__size {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+}
+
+.configurator__size .h6 {
+    white-space: nowrap;
+}
+
+.configurator__size input[type="range"] {
+    flex: 1;
+    -webkit-appearance: auto;
+    appearance: auto;
+    accent-color: var(--color-black);
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.configurator__option:disabled,
+.configurator__size:has(input:disabled),
+.configurator__remove:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.configurator__remove {
+    align-self: flex-start;
+    outline: var(--outline);
+}
+
+.configurator__error {
+    color: #b42318;
+}
+
+.configurator__help {
+    margin-top: auto;
+    max-width: min(var(--width-5), 85%);
+}
+
+.configurator__help .wp-block-heading,
+.configurator__help .wp-block-buttons {
+    margin-bottom: 0;
+}
+
+.configurator__help .wp-block-buttons {
+    margin-top: var(--space-2);
+}
+
+/* ============================================================ */
 /* SECTION: EDITORIAL */
 
 .section--editorial .wp-block-columns .wp-block-columns:not(:last-of-type) {
@@ -1933,6 +2170,35 @@ details {
 
     .section--hero .wp-block-buttons {
         margin-bottom: var(--space-px-20);
+    }
+
+    /* one column: heading, then the sign, then the options */
+    .configurator {
+        flex-direction: column;
+        gap: var(--space-px-20);
+    }
+
+    .section--50 .section-container>.configurator>.configurator__panel {
+        display: contents;
+    }
+
+    .configurator>.wp-block-column {
+        flex: none;
+    }
+
+    .configurator__intro {
+        order: -2;
+    }
+
+    .configurator__preview {
+        order: -1;
+    }
+
+    .configurator__stage {
+        position: relative;
+        top: auto;
+        height: 56svh;
+        min-height: var(--width-5);
     }
 
     .section--gallery .wp-block-gallery {

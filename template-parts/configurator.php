@@ -1,0 +1,86 @@
+<?php
+// 3D sign configurator, shown inside any block with the class "section--configurator".
+// Same two columns as a "section--50": controls on the left, the sign on the right.
+// $args: post_id, intro (that block's own rendered content), cards (any card
+// blocks inside it, shown under the controls).
+$post_id = (int) ($args['post_id'] ?? 0);
+$intro   = $args['intro'] ?? '';
+$cards   = $args['cards'] ?? '';
+
+$options      = sufo_get_object_options($post_id);
+$field_labels = sufo_object_field_labels();
+$max_mb       = (int) floor(sufo_artwork_max_bytes() / MB_IN_BYTES);
+
+$config = [
+    // same order as the object bar, so an option index means the same in both
+    'colors' => array_map(function ($color) {
+        $image_id = (int) ($color['image_id'] ?? 0);
+
+        return [
+            'texture' => $image_id ? (string) wp_get_attachment_image_url($image_id, 'large') : '',
+            'color'   => $color['color'] ?? '',
+        ];
+    }, array_values($options['colors'] ?? [])),
+    'maxBytes' => sufo_artwork_max_bytes(),
+    'text'     => [
+        'placeholder' => sufo_pll__('Your logo'),
+        'errorType'   => sufo_pll__('Please choose a PNG, JPG or SVG file.'),
+        'errorSize'   => sprintf(sufo_pll__('That file is larger than %s MB.'), $max_mb),
+        'errorRead'   => sufo_pll__('We could not read that file.'),
+    ],
+];
+?>
+<div class="wp-block-columns configurator" data-configurator data-config="<?php echo esc_attr(wp_json_encode($config)); ?>">
+
+    <div class="wp-block-column configurator__panel">
+        <div class="configurator__intro"><?php echo $intro; ?></div>
+
+        <div class="configurator__controls">
+            <?php foreach (['colors', 'finishes', 'sides'] as $key): ?>
+            <?php if (empty($options[$key])) continue; ?>
+            <div class="configurator__group" data-config-group="<?php echo esc_attr($key); ?>">
+                <span class="configurator__label h6"><?php echo esc_html($field_labels[$key]); ?></span>
+                <div class="configurator__options"><?php echo sufo_render_configurator_options($key, $options[$key]); ?></div>
+            </div>
+            <?php endforeach; ?>
+
+            <div class="configurator__group">
+                <span class="configurator__label h6"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
+
+                <div class="configurator__uploads">
+                    <?php foreach (['front' => 'Front', 'back' => 'Back'] as $side => $side_label): ?>
+                    <div class="configurator__upload card card--padded" data-upload="<?php echo esc_attr($side); ?>"<?php echo $side === 'back' ? ' hidden' : ''; ?>>
+                        <label class="configurator__drop">
+                            <input type="file" name="sufo_artwork_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" accept=".png,.jpg,.jpeg,.svg">
+                            <span class="configurator__drop-side h6" data-separate="<?php echo esc_attr(sufo_pll__($side_label)); ?>" data-shared="<?php echo esc_attr(sufo_pll__('Both sides')); ?>"><?php echo esc_html(sufo_pll__($side === 'front' ? 'Both sides' : $side_label)); ?></span>
+                            <span class="configurator__drop-title" data-file-name data-empty="<?php echo esc_attr(sufo_pll__('Upload your logo')); ?>"><?php echo esc_html(sufo_pll__('Upload your logo')); ?></span>
+                            <span class="configurator__drop-hint h6"><?php echo esc_html(sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb)); ?></span>
+                        </label>
+                        <label class="configurator__size">
+                            <span class="h6"><?php echo esc_html(sufo_pll__('Logo size')); ?></span>
+                            <input type="range" name="sufo_artwork_scale_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" min="20" max="100" value="70" disabled>
+                        </label>
+                        <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <p class="configurator__error h5" role="alert" hidden></p>
+            </div>
+        </div>
+
+        <?php if ($cards): ?>
+        <div class="configurator__help"><?php echo $cards; ?></div>
+        <?php endif; ?>
+    </div>
+
+    <div class="wp-block-column configurator__preview">
+        <div class="configurator__stage">
+            <canvas class="configurator__canvas" tabindex="0" role="img" aria-label="<?php echo esc_attr(sufo_pll__('3D preview of the sign. Use the left and right arrow keys to turn it.')); ?>"></canvas>
+            <span class="configurator__hint tag"><?php echo esc_html(sufo_pll__('Drag to rotate')); ?></span>
+            <span class="configurator__note h6"><?php echo esc_html(sufo_pll__('Preview for illustration. We send you a proof before production.')); ?></span>
+            <div class="configurator__fallback"><?php echo esc_html(sufo_pll__('The 3D preview is not available in this browser.')); ?></div>
+        </div>
+    </div>
+
+</div>

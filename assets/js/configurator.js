@@ -1,0 +1,568 @@
+// 3D sign configurator.
+// The object bar stays the single source of truth for what gets ordered: the
+// controls here click its options, and the preview follows its `sufo:selection`
+// event. The only thing added to checkout is the customer's artwork.
+
+// SIGN 01 in centimetres. Change these if the product changes.
+const SIGN = {
+    boardWidth: 55,
+    boardHeight: 78,
+    boardThickness: 1.9,
+    footprint: 48,       // front to back when open
+    artworkWidth: 45,    // largest artwork area per side
+    artworkHeight: 60,
+};
+
+const GRAIN_SIZE = 40;   // centimetres of board covered by one swatch photo
+const HINGE_X = [-18, 18];
+const FRONT_ANGLE = -0.35;
+const BACK_ANGLE = Math.PI - 0.35;
+const START_ANGLE = -0.6;
+
+function loadImage(src) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Could not load ' + src));
+        image.src = src;
+    });
+}
+
+// The swatch photos are lit from one side. Flatten that gradient (keeping the
+// fibre grain) so the texture can repeat across a board without visible patches.
+function evenOutSwatch(image) {
+    const size = 1024;
+    const cells = 8;
+    const cellSize = size / cells;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, size, size);
+    const pixels = context.getImageData(0, 0, size, size);
+    const data = pixels.data;
+
+    const averages = new Float64Array(cells * cells * 3);
+    for (let y = 0; y < size; y++) {
+        const row = Math.floor(y / cellSize) * cells;
+        for (let x = 0; x < size; x++) {
+            const i = (y * size + x) * 4;
+            const c = (row + Math.floor(x / cellSize)) * 3;
+            for (let k = 0; k < 3; k++) averages[c + k] += data[i + k] / (cellSize * cellSize);
+        }
+    }
+
+    const mean = [0, 0, 0];
+    averages.forEach((value, i) => { mean[i % 3] += value / (cells * cells); });
+
+    // position of a pixel between cell centres, as [lower cell, upper cell, blend]
+    const between = Array.from({ length: size }, (_, v) => {
+        const at = Math.min(cells - 1, Math.max(0, v / cellSize - 0.5));
+        const low = Math.floor(at);
+        return [low, Math.min(cells - 1, low + 1), at - low];
+    });
+
+    for (let y = 0; y < size; y++) {
+        const [y0, y1, fy] = between[y];
+        for (let x = 0; x < size; x++) {
+            const [x0, x1, fx] = between[x];
+            const i = (y * size + x) * 4;
+            for (let k = 0; k < 3; k++) {
+                const top = averages[(y0 * cells + x0) * 3 + k] * (1 - fx) + averages[(y0 * cells + x1) * 3 + k] * fx;
+                const bottom = averages[(y1 * cells + x0) * 3 + k] * (1 - fx) + averages[(y1 * cells + x1) * 3 + k] * fx;
+                data[i + k] += mean[k] - (top * (1 - fy) + bottom * fy);
+            }
+        }
+    }
+
+    context.putImageData(pixels, 0, 0);
+    return { canvas, luminance: 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2] };
+}
+
+// map textures by real size, so the grain matches on faces and edges
+function useRealSizeUVs(geometry, offset) {
+    const { position, normal, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+        let u = position.getX(i);
+        let v = position.getY(i);
+        if (Math.abs(normal.getX(i)) > 0.5) u = position.getZ(i);
+        else if (Math.abs(normal.getY(i)) > 0.5) v = position.getZ(i);
+        uv.setXY(i, u / GRAIN_SIZE + offset, v / GRAIN_SIZE + offset);
+    }
+}
+
+function shadowCanvas() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext('2d');
+    const away = 1000; // draw the shapes off-canvas so only their blurred shadow lands on it
+
+    function soft(x, y, width, height, blur, opacity) {
+        context.shadowColor = 'rgba(0, 0, 0, ' + opacity + ')';
+        context.shadowBlur = blur;
+        context.shadowOffsetX = away;
+        context.fillRect(x - away, y, width, height);
+    }
+
+    soft(55, 55, 146, 146, 44, 0.16);
+    soft(55, 55, 146, 5, 12, 0.35);   // where the two boards meet the floor
+    soft(55, 196, 146, 5, 12, 0.35);
+    return canvas;
+}
+
+// shown on the board while an artwork finish is selected but nothing is uploaded
+function placeholderCanvas(label, onLightBoard) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 600;
+    const context = canvas.getContext('2d');
+    context.strokeStyle = context.fillStyle = onLightBoard ? 'rgba(52, 52, 52, 0.6)' : 'rgba(247, 246, 244, 0.7)';
+    context.lineWidth = 5;
+    context.setLineDash([24, 18]);
+    context.strokeRect(3, 3, 894, 594);
+    context.font = '500 92px Denim, Arial, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(label, 450, 300, 780);
+    return canvas;
+}
+
+function createSignView(THREE, canvas, placeholderLabel) {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(22, 1, 10, 2000);
+
+    // intensities are set so a board facing the camera shows its swatch colour
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8a85, 2.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+    sun.position.set(-50, 80, 80);
+    scene.add(sun);
+
+    const sign = new THREE.Group();
+    scene.add(sign);
+
+    const { boardWidth: width, boardHeight: length, boardThickness: thickness, footprint } = SIGN;
+    // the lean that puts the outer bottom edges exactly one footprint apart
+    const lean = Math.asin((footprint / 2) / Math.hypot(length, thickness)) - Math.atan(thickness / length);
+    const hingeY = length * Math.cos(lean);
+    const standingHeight = hingeY + thickness * Math.sin(lean);
+
+    const faceMaterial = new THREE.MeshLambertMaterial({ color: 0x777777 });
+    const edgeMaterial = new THREE.MeshLambertMaterial({ color: 0x666666 });
+    const steel = new THREE.MeshPhongMaterial({ color: 0xaeb2b6, specular: 0xffffff, shininess: 45 });
+
+    const artMeshes = {};
+
+    [['front', 1], ['back', -1]].forEach(([name, direction]) => {
+        const board = new THREE.Group(); // pivots on the hinge
+        board.position.y = hingeY;
+        board.rotation.x = -direction * lean;
+
+        const geometry = new THREE.BoxGeometry(width, length, thickness);
+        useRealSizeUVs(geometry, direction > 0 ? 0 : 0.37);
+        const panel = new THREE.Mesh(geometry, [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, faceMaterial, faceMaterial]);
+        panel.position.set(0, -length / 2, direction * thickness / 2);
+        board.add(panel);
+
+        const art = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false })
+        );
+        art.position.set(0, -length / 2, direction * (thickness + 0.08));
+        if (direction < 0) art.rotation.y = Math.PI;
+        art.visible = false;
+        board.add(art);
+        artMeshes[name] = art;
+
+        HINGE_X.forEach(x => {
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(6, 0.16, thickness * 0.85), steel);
+            leaf.position.set(x, 0.08, direction * thickness / 2);
+            board.add(leaf);
+        });
+
+        sign.add(board);
+    });
+
+    HINGE_X.forEach(x => {
+        const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 16), steel);
+        knuckle.rotation.z = Math.PI / 2;
+        knuckle.position.set(x, standingHeight + 0.1, 0);
+        sign.add(knuckle);
+    });
+
+    // a chain near each side stops the boards opening further than the footprint
+    const chainY = 30;
+    const reach = (hingeY - chainY) * Math.tan(lean);
+    const link = new THREE.TorusGeometry(0.45, 0.11, 6, 14);
+    link.scale(1.4, 1, 1);
+    link.rotateY(Math.PI / 2);
+    [-(width / 2 - 6), width / 2 - 6].forEach(x => {
+        const count = Math.round(reach * 2 / 0.85);
+        for (let i = 0; i <= count; i++) {
+            const along = i / count;
+            const mesh = new THREE.Mesh(link, steel);
+            mesh.position.set(x, chainY - Math.sin(along * Math.PI) * 2, reach * (2 * along - 1));
+            mesh.rotation.z = i % 2 ? Math.PI / 2 : 0;
+            sign.add(mesh);
+        }
+    });
+
+    const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(width * 1.75, footprint * 1.75),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas()), transparent: true, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    sign.add(shadow);
+
+    let queued = false;
+    function render() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+            queued = false;
+            renderer.render(scene, camera);
+        });
+    }
+
+    function resize() {
+        const { clientWidth, clientHeight } = canvas;
+        if (!clientWidth || !clientHeight) return;
+        renderer.setSize(clientWidth, clientHeight, false);
+        camera.aspect = clientWidth / clientHeight;
+
+        // far enough back that the sign fits at every angle of its turn
+        const radius = Math.hypot(width / 2, footprint / 2);
+        const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const fit = Math.max(standingHeight * 0.6 / slope, radius * 1.08 / (slope * camera.aspect)) + radius * 0.6;
+        const distance = fit * 1.13; // some air around it, and room for the note below
+        camera.position.set(0, standingHeight / 2 + distance * 0.22, distance);
+        camera.lookAt(0, standingHeight / 2, 0);
+        camera.updateProjectionMatrix();
+        render();
+    }
+
+    // ---- turning: around the vertical axis only, no tilt or zoom ----
+    let angle = START_ANGLE;
+    let tween = 0;
+
+    function setAngle(value) {
+        angle = value;
+        sign.rotation.y = angle;
+        render();
+    }
+
+    function turnTo(target) {
+        cancelAnimationFrame(tween);
+        const from = angle;
+        const delta = Math.atan2(Math.sin(target - from), Math.cos(target - from)); // shortest way round
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            setAngle(from + delta);
+            return;
+        }
+        const start = performance.now();
+        (function step(now) {
+            const progress = Math.min(1, Math.max(0, (now - start) / 600));
+            setAngle(from + delta * (1 - Math.pow(1 - progress, 3)));
+            if (progress < 1) tween = requestAnimationFrame(step);
+        })(start);
+    }
+
+    let dragX = null;
+    canvas.addEventListener('pointerdown', event => {
+        cancelAnimationFrame(tween);
+        dragX = event.clientX;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add('is-dragging');
+    });
+    canvas.addEventListener('pointermove', event => {
+        if (dragX === null) return;
+        setAngle(angle + (event.clientX - dragX) / canvas.clientWidth * Math.PI * 1.5);
+        dragX = event.clientX;
+    });
+    ['pointerup', 'pointercancel'].forEach(type => canvas.addEventListener(type, () => {
+        dragX = null;
+        canvas.classList.remove('is-dragging');
+    }));
+    canvas.addEventListener('keydown', event => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        turnTo(angle + step * Math.PI / 8);
+    });
+    setAngle(angle);
+
+    // ---- material ----
+    const textures = new Map();
+    let colorRequest = 0;
+    let lightBoard = false;
+    let artwork = { blank: true, front: null, back: null, scale: {} };
+
+    function loadMaterial(url) {
+        if (!textures.has(url)) {
+            textures.set(url, loadImage(url).then(image => {
+                const swatch = evenOutSwatch(image);
+                const texture = new THREE.CanvasTexture(swatch.canvas);
+                texture.colorSpace = THREE.SRGBColorSpace;
+                texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+                texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                return { texture, luminance: swatch.luminance };
+            }));
+        }
+        return textures.get(url);
+    }
+
+    async function setColor({ texture: url, color }) {
+        const request = ++colorRequest;
+        let material = null;
+        if (url) {
+            try {
+                material = await loadMaterial(url);
+            } catch (error) {
+                textures.delete(url);
+                console.warn('sufo configurator:', error);
+            }
+        }
+        if (request !== colorRequest) return; // a newer choice won
+
+        const base = new THREE.Color(material ? '#ffffff' : color || '#888888');
+        [faceMaterial, edgeMaterial].forEach(m => {
+            m.map = material ? material.texture : null;
+            m.color.copy(base);
+            m.needsUpdate = true;
+        });
+        edgeMaterial.color.multiplyScalar(0.78);
+        lightBoard = material ? material.luminance > 150 : base.getHSL({}).l > 0.6;
+        drawArtwork();
+    }
+
+    // ---- artwork ----
+    const placeholders = {};
+
+    function drawArtwork() {
+        const tone = lightBoard ? 'light' : 'dark';
+        placeholders[tone] = placeholders[tone] || placeholderCanvas(placeholderLabel, lightBoard);
+
+        Object.entries(artMeshes).forEach(([side, mesh]) => {
+            const source = artwork.blank ? null : artwork[side] || placeholders[tone];
+            mesh.visible = !!source;
+            if (!source) return;
+
+            if (mesh.userData.source !== source) {
+                if (mesh.material.map) mesh.material.map.dispose();
+                const texture = new THREE.CanvasTexture(source);
+                texture.colorSpace = THREE.SRGBColorSpace;
+                texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                mesh.material.map = texture;
+                mesh.material.needsUpdate = true;
+                mesh.userData.source = source;
+            }
+
+            const aspect = source.width / source.height;
+            const scale = artwork[side] ? artwork.scale[side] : 0.7;
+            const artWidth = Math.min(SIGN.artworkWidth, SIGN.artworkHeight * aspect) * scale;
+            mesh.scale.set(artWidth, artWidth / aspect, 1);
+        });
+        render();
+    }
+
+    return {
+        resize,
+        turnTo,
+        setColor,
+        setArtwork(next) {
+            artwork = next;
+            drawArtwork();
+        },
+    };
+}
+
+// draws an uploaded PNG, JPG or SVG onto a canvas the preview can use
+async function readArtwork(file) {
+    let blob = file;
+
+    if (/\.svg$/i.test(file.name)) {
+        const document_ = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+        const svg = document_.documentElement;
+        if (svg.nodeName !== 'svg') throw new Error('Not an SVG file');
+
+        // an SVG with only a viewBox has no pixel size of its own, so give it one
+        const box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+        const [width, height] = box.length === 4 && box[2] > 0 && box[3] > 0
+            ? [box[2], box[3]]
+            : [parseFloat(svg.getAttribute('width')) || 300, parseFloat(svg.getAttribute('height')) || 150];
+        if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        const scale = 2048 / Math.max(width, height);
+        svg.setAttribute('width', width * scale);
+        svg.setAttribute('height', height * scale);
+        blob = new Blob([new XMLSerializer().serializeToString(document_)], { type: 'image/svg+xml' });
+    }
+
+    const url = URL.createObjectURL(blob);
+    try {
+        const image = await loadImage(url);
+        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+function initConfigurator(root) {
+    const bar = document.querySelector('.object-bar');
+    if (!bar) return;
+
+    const config = JSON.parse(root.dataset.config);
+    const canvas = root.querySelector('.configurator__canvas');
+    const errorMessage = root.querySelector('.configurator__error');
+    const sidesGroup = root.querySelector('[data-config-group="sides"]');
+    const uploads = {
+        front: root.querySelector('[data-upload="front"]'),
+        back: root.querySelector('[data-upload="back"]'),
+    };
+    const images = { front: null, back: null };
+    let view = null;
+
+    const barGroup = field => bar.querySelector('.object-bar__customise-group[data-field-key="' + field + '"]');
+    const chosen = field => barGroup(field)?.querySelector('.choice-list__option[aria-pressed="true"]');
+    const chosenIndex = field => Number(chosen(field)?.dataset.index || 0);
+    const isBlank = () => !!chosen('finishes')?.hasAttribute('data-hide-sides');
+    const slider = side => uploads[side].querySelector('input[type="range"]');
+
+    function sync() {
+        const blank = isBlank();
+        const separate = !blank && chosenIndex('sides') > 0;
+
+        root.querySelectorAll('[data-config-field]').forEach(button => {
+            const active = Number(button.dataset.configIndex) === chosenIndex(button.dataset.configField);
+            button.setAttribute('aria-pressed', String(active));
+        });
+        // dimmed rather than hidden, so the section keeps its height
+        sidesGroup?.querySelectorAll('button').forEach(button => { button.disabled = blank; });
+        uploads.back.hidden = !separate;
+        const frontName = uploads.front.querySelector('.configurator__drop-side');
+        frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;
+        Object.keys(uploads).forEach(side => {
+            slider(side).disabled = blank || !images[side];
+        });
+
+        if (!view) return;
+        view.setColor(config.colors[chosenIndex('colors')] || {});
+        // with one artwork for both sides, the back copies the front's file and size
+        const backFrom = separate ? 'back' : 'front';
+        view.setArtwork({
+            blank,
+            front: images.front,
+            back: images[backFrom],
+            scale: { front: slider('front').value / 100, back: slider(backFrom).value / 100 },
+        });
+    }
+
+    function showFile(side, name) {
+        const label = uploads[side].querySelector('[data-file-name]');
+        label.textContent = name || label.dataset.empty;
+        label.title = name; // long names are cut off in the card
+        uploads[side].querySelector('[data-remove]').disabled = !name;
+    }
+
+    function showError(message) {
+        errorMessage.textContent = message;
+        errorMessage.hidden = !message;
+    }
+
+    async function useFile(side, input) {
+        const file = input.files[0];
+        let image = null;
+        let problem = '';
+
+        if (file && !/\.(png|jpe?g|svg)$/i.test(file.name)) {
+            problem = config.text.errorType;
+        } else if (file && file.size > config.maxBytes) {
+            problem = config.text.errorSize;
+        } else if (file) {
+            try {
+                image = await readArtwork(file);
+            } catch (error) {
+                problem = config.text.errorRead;
+            }
+        }
+
+        if (problem) input.value = ''; // never send a file the preview rejected
+        images[side] = image;
+        showFile(side, image ? file.name : '');
+        showError(problem);
+
+        // a logo needs a finish that carries artwork
+        if (image && isBlank()) {
+            barGroup('finishes')?.querySelector('.choice-list__option:not([data-hide-sides])')?.click();
+        }
+        sync();
+        if (image && view) view.turnTo(side === 'back' && !uploads.back.hidden ? BACK_ANGLE : FRONT_ANGLE);
+    }
+
+    root.addEventListener('click', event => {
+        const option = event.target.closest('[data-config-field]');
+        if (!option) return;
+        barGroup(option.dataset.configField)
+            ?.querySelector('.choice-list__option[data-index="' + option.dataset.configIndex + '"]')
+            ?.click();
+    });
+
+    Object.entries(uploads).forEach(([side, upload]) => {
+        const input = upload.querySelector('input[type="file"]');
+        const drop = upload.querySelector('.configurator__drop');
+
+        input.addEventListener('change', () => useFile(side, input));
+        slider(side).addEventListener('input', sync);
+        // bring the side being resized into view
+        ['pointerdown', 'focus'].forEach(type => slider(side).addEventListener(type, () => {
+            if (view && !uploads.back.hidden) view.turnTo(side === 'back' ? BACK_ANGLE : FRONT_ANGLE);
+        }));
+        upload.querySelector('[data-remove]').addEventListener('click', () => {
+            input.value = '';
+            useFile(side, input);
+        });
+
+        ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => {
+            event.preventDefault();
+            drop.classList.add('is-over');
+        }));
+        drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+        drop.addEventListener('drop', event => {
+            event.preventDefault();
+            drop.classList.remove('is-over');
+            if (!event.dataTransfer.files.length) return;
+            const transfer = new DataTransfer();
+            transfer.items.add(event.dataTransfer.files[0]);
+            input.files = transfer.files;
+            useFile(side, input);
+        });
+    });
+
+    document.addEventListener('sufo:selection', sync);
+    sync();
+
+    // three.js is only fetched once the section is nearly on screen
+    const observer = new IntersectionObserver(async entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        try {
+            const THREE = await import('./vendor/three.module.min.js');
+            view = createSignView(THREE, canvas, config.text.placeholder);
+            new ResizeObserver(view.resize).observe(canvas);
+            root.classList.add('is-ready');
+            sync();
+        } catch (error) {
+            console.error('sufo configurator:', error);
+            root.classList.add('is-unsupported');
+        }
+    }, { rootMargin: '600px' });
+    observer.observe(root);
+}
+
+const configurator = document.querySelector('[data-configurator]');
+if (configurator) initConfigurator(configurator);
