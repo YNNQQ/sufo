@@ -1,7 +1,8 @@
 // 3D sign configurator.
 // The object bar stays the single source of truth for what gets ordered: the
 // controls here click its options, and the preview follows its `sufo:selection`
-// event. The only thing added to checkout is the customer's artwork.
+// event. What it adds to checkout is the customer's artwork, where it goes, and
+// a picture of how it looked.
 
 // SIGN 01 in centimetres. Change these if the product changes.
 const SIGN = {
@@ -19,6 +20,7 @@ const HINGE_X = [-18, 18];
 const FRONT_ANGLE = -0.35;
 const BACK_ANGLE = Math.PI - 0.35;
 const START_ANGLE = -0.6;
+const PICTURE = { width: 800, height: 900, background: '#f7f6f4' }; // sent with the order
 
 function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -134,7 +136,7 @@ function artworkSize(image, scale) {
     return [width, width / aspect];
 }
 
-function createSignView(THREE, canvas, placeholderLabel) {
+function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -233,11 +235,10 @@ function createSignView(THREE, canvas, placeholderLabel) {
         });
     }
 
-    function resize() {
-        const { clientWidth, clientHeight } = canvas;
-        if (!clientWidth || !clientHeight) return;
-        renderer.setSize(clientWidth, clientHeight, false);
-        camera.aspect = clientWidth / clientHeight;
+    // sizes the drawing and points the camera for a frame of this many pixels
+    function frame(frameWidth, frameHeight) {
+        renderer.setSize(frameWidth, frameHeight, false);
+        camera.aspect = frameWidth / frameHeight;
 
         // far enough back that the sign fits at every angle of its turn
         const radius = Math.hypot(width / 2, footprint / 2);
@@ -247,7 +248,31 @@ function createSignView(THREE, canvas, placeholderLabel) {
         camera.position.set(0, standingHeight / 2 + distance * 0.22, distance);
         camera.lookAt(0, standingHeight / 2, 0);
         camera.updateProjectionMatrix();
+    }
+
+    function resize() {
+        const { clientWidth, clientHeight } = canvas;
+        if (!clientWidth || !clientHeight) return;
+        frame(clientWidth, clientHeight);
         render();
+    }
+
+    // a still of the sign turned to this angle, as a JPEG data URL
+    function picture(viewAngle) {
+        const pixelRatio = renderer.getPixelRatio();
+        renderer.setPixelRatio(1);
+        frame(PICTURE.width, PICTURE.height);
+        sign.rotation.y = viewAngle;
+        scene.background = new THREE.Color(PICTURE.background);
+        renderer.render(scene, camera);
+        const url = canvas.toDataURL('image/jpeg', 0.85); // read before the browser clears it
+
+        // and back to what was on screen
+        scene.background = null;
+        sign.rotation.y = angle;
+        renderer.setPixelRatio(pixelRatio);
+        resize();
+        return url;
     }
 
     // ---- turning: around the vertical axis only, no tilt or zoom ----
@@ -276,27 +301,82 @@ function createSignView(THREE, canvas, placeholderLabel) {
         })(start);
     }
 
-    let dragX = null;
+    // ---- moving a logo: drag it around its board, anywhere else turns the sign ----
+    const raycaster = new THREE.Raycaster();
+    const movable = side => !artwork.blank && !!artwork[side];
+
+    function aim({ clientX, clientY }) {
+        const box = canvas.getBoundingClientRect();
+        raycaster.setFromCamera(new THREE.Vector2(
+            (clientX - box.left) / box.width * 2 - 1,
+            1 - (clientY - box.top) / box.height * 2
+        ), camera);
+    }
+
+    // the side whose uploaded logo is under the pointer, if any
+    function logoAt(pointer) {
+        aim(pointer);
+        const hit = raycaster.intersectObject(sign, true).find(found => found.object.visible);
+        return Object.keys(artMeshes).find(side => hit?.object === artMeshes[side] && movable(side)) || null;
+    }
+
+    // where on its board the pointer is, in cm to the right and up as seen from that side
+    function pointOnBoard(side, pointer) {
+        const mesh = artMeshes[side];
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+        const face = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, mesh.getWorldPosition(new THREE.Vector3()));
+        aim(pointer);
+        const point = raycaster.ray.intersectPlane(face, new THREE.Vector3());
+        if (!point) return null;
+        const { x, y } = mesh.parent.worldToLocal(point);
+        return { x: side === 'front' ? x : -x, y }; // the back is seen from the other way
+    }
+
+    let drag = null;
     canvas.addEventListener('pointerdown', event => {
         cancelAnimationFrame(tween);
-        dragX = event.clientX;
+        const side = logoAt(event);
+        drag = side
+            ? { side, from: pointOnBoard(side, event), offset: artwork.offset[side] }
+            : { x: event.clientX };
         canvas.setPointerCapture(event.pointerId);
         canvas.classList.add('is-dragging');
+        canvas.style.cursor = side ? 'move' : '';
     });
     canvas.addEventListener('pointermove', event => {
-        if (dragX === null) return;
-        setAngle(angle + (event.clientX - dragX) / canvas.clientWidth * Math.PI * 1.5);
-        dragX = event.clientX;
+        if (!drag) {
+            canvas.style.cursor = logoAt(event) ? 'move' : '';
+        } else if (drag.side) {
+            const point = pointOnBoard(drag.side, event);
+            if (!point) return;
+            const snap = value => Math.abs(value) < 1.5 ? 0 : value; // to the centre lines
+            onMoveLogo(drag.side, {
+                x: snap(drag.offset.x + point.x - drag.from.x),
+                y: snap(drag.offset.y + point.y - drag.from.y),
+            });
+        } else {
+            setAngle(angle + (event.clientX - drag.x) / canvas.clientWidth * Math.PI * 1.5);
+            drag.x = event.clientX;
+        }
     });
     ['pointerup', 'pointercancel'].forEach(type => canvas.addEventListener(type, () => {
-        dragX = null;
+        drag = null;
         canvas.classList.remove('is-dragging');
     }));
+    // a finger on the logo moves it; anywhere else, swiping up or down still scrolls the page
+    canvas.addEventListener('touchstart', event => {
+        if (logoAt(event.touches[0])) event.preventDefault();
+    }, { passive: false });
     canvas.addEventListener('keydown', event => {
-        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] }[event.key];
         if (!step) return;
+        const [x, y] = step;
+        const facing = Math.cos(angle) >= 0 ? 'front' : 'back';
+        // left and right turn the sign, unless Shift is held to move the logo
+        if (x && !event.shiftKey) turnTo(angle + x * Math.PI / 8);
+        else if (movable(facing)) onMoveLogo(facing, { x: artwork.offset[facing].x + x, y: artwork.offset[facing].y + y });
+        else return;
         event.preventDefault();
-        turnTo(angle + step * Math.PI / 8);
     });
     setAngle(angle);
 
@@ -304,7 +384,7 @@ function createSignView(THREE, canvas, placeholderLabel) {
     const textures = new Map();
     let colorRequest = 0;
     let lightBoard = false;
-    let artwork = { blank: true, front: null, back: null, scale: {} };
+    let artwork = { blank: true, front: null, back: null, scale: {}, offset: {} };
 
     function loadMaterial(url) {
         if (!textures.has(url)) {
@@ -368,6 +448,9 @@ function createSignView(THREE, canvas, placeholderLabel) {
 
             const scale = artwork[side] ? artwork.scale[side] : 0.7;
             mesh.scale.set(...artworkSize(source, scale), 1);
+            const offset = artwork[side] ? artwork.offset[side] : { x: 0, y: 0 };
+            mesh.position.x = side === 'front' ? offset.x : -offset.x;
+            mesh.position.y = -length / 2 + offset.y;
         });
         render();
     }
@@ -375,6 +458,7 @@ function createSignView(THREE, canvas, placeholderLabel) {
     return {
         resize,
         turnTo,
+        picture,
         setColor,
         setArtwork(next) {
             artwork = next;
@@ -458,6 +542,9 @@ function initConfigurator(root) {
         back: root.querySelector('[data-upload="back"]'),
     };
     const images = { front: null, back: null };
+    // cm each logo sits right of and above the middle of its board
+    const offsets = { front: { x: 0, y: 0 }, back: { x: 0, y: 0 } };
+    const moveHint = root.querySelector('[data-move-hint]');
     let view = null;
 
     const barGroup = field => bar.querySelector('.object-bar__customise-group[data-field-key="' + field + '"]');
@@ -480,17 +567,55 @@ function initConfigurator(root) {
         const frontName = uploads.front.querySelector('.configurator__drop-side');
         frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;
         Object.keys(uploads).forEach(side => showSize(side, blank ? null : images[side]));
+        moveHint.hidden = blank || !(images.front || (separate && images.back));
 
-        if (!view) return;
-        view.setColor(config.colors[chosenIndex('colors')] || {});
-        // with one artwork for both sides, the back copies the front's file and size
-        const backFrom = separate ? 'back' : 'front';
-        view.setArtwork({
-            blank,
-            front: images.front,
-            back: images[backFrom],
-            scale: { front: slider('front').value / 100, back: slider(backFrom).value / 100 },
+        view?.setColor(config.colors[chosenIndex('colors')] || {});
+        placeArtwork();
+    }
+
+    // a logo can sit anywhere inside the artwork area
+    function withinArea(side, offset) {
+        const [width, height] = artworkSize(images[side], slider(side).value / 100);
+        const clamp = (value, room) => Math.min(Math.max(0, room), Math.max(-Math.max(0, room), value));
+        return {
+            x: clamp(offset.x, (SIGN.artworkWidth - width) / 2),
+            y: clamp(offset.y, (SIGN.artworkHeight - height) / 2),
+        };
+    }
+
+    function moveLogo(side, offset) {
+        const from = uploads.back.hidden ? 'front' : side; // one artwork covers both sides
+        offsets[from] = withinArea(from, offset);
+        placeArtwork();
+    }
+
+    // where and how big each logo is: for the preview, and sent along with the order
+    function placeArtwork() {
+        const blank = isBlank();
+        // with one artwork for both sides, the back copies the front
+        const backFrom = uploads.back.hidden ? 'front' : 'back';
+        const scale = {};
+        const offset = {};
+        [['front', 'front'], ['back', backFrom]].forEach(([side, from]) => {
+            scale[side] = slider(from).value / 100;
+            offset[side] = images[from] ? withinArea(from, offsets[from]) : { x: 0, y: 0 };
         });
+
+        // for the order: cm from the top and left edges of the board to the logo
+        Object.keys(uploads).forEach(side => {
+            let top = '';
+            let left = '';
+            if (!blank && images[side]) {
+                const [width, height] = artworkSize(images[side], slider(side).value / 100);
+                const at = withinArea(side, offsets[side]);
+                top = Math.round((SIGN.boardHeight - height) / 2 - at.y);
+                left = Math.round((SIGN.boardWidth - width) / 2 + at.x);
+            }
+            uploads[side].querySelector('[data-top-value]').value = top;
+            uploads[side].querySelector('[data-left-value]').value = left;
+        });
+
+        view?.setArtwork({ blank, front: images.front, back: images[backFrom], scale, offset });
     }
 
     // the printed size, next to the slider and sent along with the order
@@ -510,9 +635,15 @@ function initConfigurator(root) {
     // swaps the file type hint for a warning when the logo would print blurry
     function showSharpness(side, image, width) {
         const hint = uploads[side].querySelector('.configurator__drop-hint');
-        const sharpUpTo = image ? Math.max(1, Math.floor(image.sourceWidth / MIN_DPI * 2.54)) : Infinity;
+        // the widest this file can print and still look sharp, in cm
+        const sharpUpTo = image ? Math.floor(image.sourceWidth / MIN_DPI * 2.54) : Infinity;
         const blurry = width > sharpUpTo;
-        const text = blurry ? config.text.blurry.replace('%s', sharpUpTo) : hint.dataset.default;
+        let text = hint.dataset.default;
+        if (blurry) {
+            // only suggest shrinking it if the slider can go low enough to help
+            const smallest = Math.round(artworkSize(image, slider(side).min / 100)[0]);
+            text = smallest <= sharpUpTo ? config.text.blurry : config.text.tooSmall;
+        }
 
         uploads[side].classList.toggle('is-blurry', blurry);
         if (hint.textContent !== text) hint.textContent = text; // announced only when it changes
@@ -549,6 +680,7 @@ function initConfigurator(root) {
 
         if (problem) input.value = ''; // never send a file the preview rejected
         images[side] = image;
+        if (!image) offsets[side] = { x: 0, y: 0 };
         showFile(side, image ? file.name : '');
         showError(problem);
 
@@ -559,6 +691,22 @@ function initConfigurator(root) {
         sync();
         if (image && view) view.turnTo(side === 'back' && !uploads.back.hidden ? BACK_ANGLE : FRONT_ANGLE);
     }
+
+    // a picture of each side as the customer left it, taken as they head to checkout
+    function takePictures() {
+        Object.entries(uploads).forEach(([side, upload]) => {
+            const field = upload.querySelector('[data-preview-value]');
+            field.value = '';
+            if (!view || isBlank() || upload.hidden || !images[side]) return;
+            try {
+                field.value = view.picture(side === 'back' ? BACK_ANGLE : FRONT_ANGLE);
+            } catch (error) {
+                console.warn('sufo configurator:', error); // never stands in the way of an order
+            }
+        });
+    }
+
+    document.getElementById('sufo-checkout-form')?.addEventListener('submit', takePictures);
 
     root.addEventListener('click', event => {
         const option = event.target.closest('[data-config-field]');
@@ -608,7 +756,7 @@ function initConfigurator(root) {
         observer.disconnect();
         try {
             const THREE = await import('./vendor/three.module.min.js');
-            view = createSignView(THREE, canvas, config.text.placeholder);
+            view = createSignView(THREE, canvas, config.text.placeholder, moveLogo);
             new ResizeObserver(view.resize).observe(canvas);
             root.classList.add('is-ready');
             sync();

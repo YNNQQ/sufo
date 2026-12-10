@@ -101,13 +101,15 @@ add_action('init', function () {
         'Configurator remove file'       => 'Remove',
         'Configurator logo size'         => 'Logo size',
         'Configurator rotate hint'       => 'Drag to rotate',
-        'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it.',
+        'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
+        'Configurator move hint'         => 'Drag your logo to move it',
         'Configurator no 3D'             => 'The 3D preview is not available in this browser.',
         'Configurator preview note'      => 'Preview for illustration. We send you a proof before production.',
         'Configurator error: file type'  => 'Please choose a PNG, JPG or SVG file.',
         'Configurator error: file size'  => 'That file is larger than %s MB.',
         'Configurator error: unreadable' => 'We could not read that file.',
-        'Configurator blurry warning'    => 'Blurry if wider than %s cm',
+        'Configurator blurry warning'    => 'Warning: this may print blurry. Make it smaller or upload a sharper image.',
+        'Configurator blurry, tiny file' => 'Warning: this may print blurry. Upload a sharper image.',
         'Checkout error: artwork upload' => 'Your logo could not be uploaded. Please go back and try a PNG, JPG or SVG file of up to 10 MB.',
     ];
 
@@ -1273,8 +1275,30 @@ function sufo_artwork_size(string $value): string {
     return $width >= 1 && $width <= 45 && $height >= 1 && $height <= 60 ? "$width × $height cm" : '';
 }
 
-// $sizes: [side => logo size as the customer set it in the preview]
-function sufo_save_artwork(int $order_id, array $files, array $sizes): bool {
+// Where the logo sits: whole cm from the top or left edge of the board to the logo.
+// The 45 x 60 cm artwork area is centred on the 55 x 78 cm board, so a logo starts at
+// least 9 cm down and 5 cm in. Returns '' for anything outside the area.
+function sufo_artwork_distance(string $value, string $edge): string {
+    if (!preg_match('/^\d{1,2}$/', $value)) return '';
+    [$min, $max] = $edge === 'top' ? [9, 69] : [5, 50];
+
+    return $value >= $min && $value <= $max ? "$value cm from $edge" : '';
+}
+
+// The picture of the preview arrives as a JPEG data URL. Returns the image, or ''
+// for anything else; a missing or broken picture never holds up an order.
+function sufo_preview_image(string $value): string {
+    $prefix = 'data:image/jpeg;base64,';
+    if (!str_starts_with($value, $prefix) || strlen($value) > 2 * MB_IN_BYTES) return '';
+
+    $image = (string) base64_decode(substr($value, strlen($prefix)), true);
+    $info  = $image === '' ? false : @getimagesizefromstring($image);
+
+    return $info && $info[2] === IMAGETYPE_JPEG ? $image : '';
+}
+
+// $layout: [side => ['size', 'top', 'left', 'preview'] as the customer left it in the preview]
+function sufo_save_artwork(int $order_id, array $files, array $layout): bool {
     if (!$files) return true;
 
     $dir = sufo_artwork_dir();
@@ -1285,10 +1309,19 @@ function sufo_save_artwork(int $order_id, array $files, array $sizes): bool {
         $stored = $order_id . '-' . $side . '-' . wp_generate_password(24, false) . '.bin';
         if (!move_uploaded_file($file['tmp'], $dir . '/' . $stored)) return false;
 
+        $preview = '';
+        if ($layout[$side]['preview'] !== '') {
+            $preview = $order_id . '-' . $side . '-preview-' . wp_generate_password(24, false) . '.bin';
+            if (file_put_contents($dir . '/' . $preview, $layout[$side]['preview']) === false) $preview = '';
+        }
+
         update_post_meta($order_id, '_sufo_order_artwork_' . $side, [
             'file'  => $stored,
             'name'  => $file['name'],
-            'size'  => $sizes[$side],
+            'size'  => $layout[$side]['size'],
+            'top'   => $layout[$side]['top'],
+            'left'  => $layout[$side]['left'],
+            'preview' => $preview,
         ]);
     }
 
@@ -1304,13 +1337,17 @@ add_action('admin_post_sufo_download_artwork', function (): void {
     }
     check_admin_referer('sufo_artwork_' . $order_id);
 
+    $preview = !empty($_GET['preview']); // the picture of the preview rather than the artwork
     $artwork = get_post_meta($order_id, '_sufo_order_artwork_' . $side, true);
-    $path    = !empty($artwork['file']) ? sufo_artwork_dir() . '/' . basename($artwork['file']) : '';
+    $stored  = $artwork[$preview ? 'preview' : 'file'] ?? '';
+    $path    = $stored ? sufo_artwork_dir() . '/' . basename($stored) : '';
     if (!$path || !is_file($path)) wp_die(__('File not found.'), '', ['response' => 404]);
 
+    $name = $preview ? 'preview.jpg' : sanitize_file_name($artwork['name']);
+
     nocache_headers();
-    header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="' . $order_id . '-' . $side . '-' . sanitize_file_name($artwork['name']) . '"');
+    header('Content-Type: ' . ($preview ? 'image/jpeg' : 'application/octet-stream'));
+    header('Content-Disposition: attachment; filename="' . $order_id . '-' . $side . '-' . $name . '"');
     header('Content-Length: ' . filesize($path));
     header('X-Content-Type-Options: nosniff');
     readfile($path);
@@ -1323,7 +1360,9 @@ add_action('before_delete_post', function (int $post_id): void {
 
     foreach (['front', 'back'] as $side) {
         $artwork = get_post_meta($post_id, '_sufo_order_artwork_' . $side, true);
-        if (!empty($artwork['file'])) wp_delete_file(sufo_artwork_dir() . '/' . basename($artwork['file']));
+        foreach (['file', 'preview'] as $key) {
+            if (!empty($artwork[$key])) wp_delete_file(sufo_artwork_dir() . '/' . basename($artwork[$key]));
+        }
     }
 });
 
@@ -1553,11 +1592,16 @@ function sufo_start_checkout() {
         wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
     }
 
-    $artwork_sizes = [];
+    $artwork_layout = [];
     foreach (array_keys($artwork) as $side) {
-        $artwork_sizes[$side] = sufo_artwork_size((string) wp_unslash($_POST['sufo_artwork_size_' . $side] ?? ''));
+        $artwork_layout[$side] = [
+            'size' => sufo_artwork_size((string) wp_unslash($_POST['sufo_artwork_size_' . $side] ?? '')),
+            'top'  => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_top_' . $side] ?? ''), 'top'),
+            'left' => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_left_' . $side] ?? ''), 'left'),
+            'preview' => sufo_preview_image((string) wp_unslash($_POST['sufo_preview_' . $side] ?? '')),
+        ];
     }
-    if (!sufo_save_artwork($order_id, $artwork, $artwork_sizes)) {
+    if (!sufo_save_artwork($order_id, $artwork, $artwork_layout)) {
         error_log('sufo checkout: could not save the artwork for order ' . $order_id);
         wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
     }
@@ -1920,9 +1964,22 @@ function sufo_render_order_details_meta_box(WP_Post $post): void {
         $rows[$sel['label'] ?? ''] = esc_html($sel['title'] ?? '');
     }
 
+    $previews = '';
     foreach (['front' => __('Artwork (front)'), 'back' => __('Artwork (back)')] as $side => $label) {
         $artwork = $meta('artwork_' . $side);
         if (empty($artwork['file'])) continue;
+
+        if (!empty($artwork['preview'])) {
+            $previews .= sprintf(
+                '<a href="%1$s" title="%2$s"><img src="%1$s" alt="%3$s" width="240" style="margin:0 8px 8px 0;border:1px solid #dcdcde;"></a>',
+                esc_url(wp_nonce_url(
+                    admin_url('admin-post.php?action=sufo_download_artwork&preview=1&order_id=' . $post->ID . '&side=' . $side),
+                    'sufo_artwork_' . $post->ID
+                )),
+                esc_attr__('Download'),
+                esc_attr($label)
+            );
+        }
 
         $rows[$label] = sprintf(
             '<a href="%s">%s</a>%s',
@@ -1931,9 +1988,15 @@ function sufo_render_order_details_meta_box(WP_Post $post): void {
                 'sufo_artwork_' . $post->ID
             )),
             esc_html($artwork['name']),
-            empty($artwork['size']) ? '' : ' · ' . esc_html($artwork['size'])
+            // size and position, as far as the preview sent them
+            esc_html(implode('', array_map(fn($detail) => ' · ' . $detail, array_filter([
+                $artwork['size'] ?? '',
+                $artwork['top'] ?? '',
+                $artwork['left'] ?? '',
+            ]))))
         );
     }
+    if ($previews) $rows[__('Customer preview')] = $previews;
 
     $net_cents   = (int) $meta('net_cents');
     $total_cents = (int) $meta('total_cents');

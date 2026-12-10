@@ -27,7 +27,8 @@ $config = [
         'errorType'   => sufo_pll__('Please choose a PNG, JPG or SVG file.'),
         'errorSize'   => sprintf(sufo_pll__('That file is larger than %s MB.'), $max_mb),
         'errorRead'   => sufo_pll__('We could not read that file.'),
-        'blurry'      => sufo_pll__('Blurry if wider than %s cm'),
+        'blurry'      => sufo_pll__('Warning: this may print blurry. Make it smaller or upload a sharper image.'),
+        'tooSmall'    => sufo_pll__('Warning: this may print blurry. Upload a sharper image.'),
     ],
 ];
 ?>
@@ -63,6 +64,9 @@ $config = [
                             <input type="range" min="20" max="100" value="70" aria-label="<?php echo esc_attr(sufo_pll__('Logo size')); ?>" disabled>
                         </label>
                         <input type="hidden" name="sufo_artwork_size_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-size-value>
+                        <input type="hidden" name="sufo_artwork_top_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-top-value>
+                        <input type="hidden" name="sufo_artwork_left_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-left-value>
+                        <input type="hidden" name="sufo_preview_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-preview-value>
                         <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
                     </div>
                     <?php endforeach; ?>
@@ -79,8 +83,9 @@ $config = [
 
     <div class="wp-block-column configurator__preview">
         <div class="configurator__stage">
-            <canvas class="configurator__canvas" tabindex="0" role="img" aria-label="<?php echo esc_attr(sufo_pll__('3D preview of the sign. Use the left and right arrow keys to turn it.')); ?>"></canvas>
+            <canvas class="configurator__canvas" tabindex="0" role="img" aria-label="<?php echo esc_attr(sufo_pll__('3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.')); ?>"></canvas>
             <span class="configurator__hint tag"><?php echo esc_html(sufo_pll__('Drag to rotate')); ?></span>
+            <span class="configurator__hint configurator__hint--move tag" data-move-hint hidden><?php echo esc_html(sufo_pll__('Drag your logo to move it')); ?></span>
             <span class="configurator__note h6"><?php echo esc_html(sufo_pll__('Preview for illustration. We send you a proof before production.')); ?></span>
             <div class="configurator__fallback"><?php echo esc_html(sufo_pll__('The 3D preview is not available in this browser.')); ?></div>
         </div>

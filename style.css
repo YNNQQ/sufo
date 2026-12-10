@@ -1655,6 +1655,15 @@ details {
     pointer-events: none;
 }
 
+.configurator__hint--move {
+    right: auto;
+    left: var(--space-2);
+}
+
+.configurator__hint[hidden] {
+    display: none;
+}
+
 .configurator__note {
     position: absolute;
     left: var(--space-3);
@@ -1680,13 +1689,13 @@ details {
 }
 
 .configurator__panel {
-    gap: var(--space-3);
+    gap: var(--space-px-15);
 }
 
 .configurator__controls {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-px-15);
 }
 
 .configurator__intro .wp-block-heading:last-child,
@@ -2211,6 +2220,10 @@ details {
         top: auto;
         height: 56svh;
         min-height: var(--width-5);
+    }
+
+    .configurator__drop-hint {
+        min-height: 4lh;
     }
 
     /* two cards side by side are too narrow for the size next to its slider */
