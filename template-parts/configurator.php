@@ -67,7 +67,14 @@ $config = [
                         <input type="hidden" name="sufo_artwork_top_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-top-value>
                         <input type="hidden" name="sufo_artwork_left_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-left-value>
                         <input type="hidden" name="sufo_preview_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-preview-value>
-                        <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
+                        <input type="hidden" name="sufo_artwork_background_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-background-value>
+                        <div class="configurator__actions">
+                            <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
+                            <label class="configurator__white h6" data-white hidden>
+                                <input type="checkbox" checked>
+                                <?php echo esc_html(sufo_pll__('Remove white background')); ?>
+                            </label>
+                        </div>
                     </div>
                     <?php endforeach; ?>
                 </div>

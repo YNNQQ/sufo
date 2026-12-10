@@ -103,6 +103,7 @@ add_action('init', function () {
         'Configurator rotate hint'       => 'Drag to rotate',
         'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
         'Configurator move hint'         => 'Drag your logo to move it',
+        'Configurator remove white'      => 'Remove white background',
         'Configurator no 3D'             => 'The 3D preview is not available in this browser.',
         'Configurator preview note'      => 'Preview for illustration. We send you a proof before production.',
         'Configurator error: file type'  => 'Please choose a PNG, JPG or SVG file.',
@@ -1297,7 +1298,7 @@ function sufo_preview_image(string $value): string {
     return $info && $info[2] === IMAGETYPE_JPEG ? $image : '';
 }
 
-// $layout: [side => ['size', 'top', 'left', 'preview'] as the customer left it in the preview]
+// $layout: [side => ['size', 'top', 'left', 'background', 'preview'] as the customer left it in the preview]
 function sufo_save_artwork(int $order_id, array $files, array $layout): bool {
     if (!$files) return true;
 
@@ -1321,6 +1322,7 @@ function sufo_save_artwork(int $order_id, array $files, array $layout): bool {
             'size'  => $layout[$side]['size'],
             'top'   => $layout[$side]['top'],
             'left'  => $layout[$side]['left'],
+            'background' => $layout[$side]['background'],
             'preview' => $preview,
         ]);
     }
@@ -1598,6 +1600,8 @@ function sufo_start_checkout() {
             'size' => sufo_artwork_size((string) wp_unslash($_POST['sufo_artwork_size_' . $side] ?? '')),
             'top'  => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_top_' . $side] ?? ''), 'top'),
             'left' => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_left_' . $side] ?? ''), 'left'),
+            // the file itself is sent as uploaded, so say what to do with its white box
+            'background' => ['removed' => 'remove white background', 'kept' => 'keep white background'][(string) wp_unslash($_POST['sufo_artwork_background_' . $side] ?? '')] ?? '',
             'preview' => sufo_preview_image((string) wp_unslash($_POST['sufo_preview_' . $side] ?? '')),
         ];
     }
@@ -1993,6 +1997,7 @@ function sufo_render_order_details_meta_box(WP_Post $post): void {
                 $artwork['size'] ?? '',
                 $artwork['top'] ?? '',
                 $artwork['left'] ?? '',
+                $artwork['background'] ?? '',
             ]))))
         );
     }

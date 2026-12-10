@@ -1837,6 +1837,37 @@ details {
     outline: var(--outline);
 }
 
+/* one row, so the switch adds no height unless the card is too narrow for it */
+.configurator__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    width: 100%;
+}
+
+.configurator__white {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-bottom: 0;
+    cursor: pointer;
+}
+
+.configurator__white[hidden] {
+    display: none;
+}
+
+.configurator__white input {
+    -webkit-appearance: auto;
+    appearance: auto;
+    flex: none;
+    width: auto;
+    height: auto;
+    margin: 0;
+    accent-color: var(--color-black);
+}
+
 .configurator__error {
     color: #b42318;
 }

@@ -15,6 +15,8 @@ const SIGN = {
 };
 
 const MIN_DPI = 100;     // a logo printed with fewer pixels per inch than this looks soft
+const WHITE = 235;       // a pixel with red, green and blue all this high counts as white
+const SOFT_EDGE = 180;   // from here up to white, pixels beside a removed background fade
 const GRAIN_SIZE = 40;   // centimetres of board covered by one swatch photo
 const HINGE_X = [-18, 18];
 const FRONT_ANGLE = -0.35;
@@ -492,6 +494,94 @@ function trimTransparent(canvas) {
     return trimmed;
 }
 
+// true if everything that isn't white is shades of one colour
+function isOneColour(data) {
+    // calls back with how far from white each clearly coloured pixel is, and which way
+    function eachInk(use) {
+        for (let i = 0; i < data.length; i += 4) {
+            const r = 255 - data[i], g = 255 - data[i + 1], b = 255 - data[i + 2];
+            const strength = Math.sqrt(r * r + g * g + b * b);
+            if (data[i + 3] > 128 && strength > 80) use(r, g, b, strength);
+        }
+    }
+
+    const sum = [0, 0, 0];
+    eachInk((r, g, b) => { sum[0] += r; sum[1] += g; sum[2] += b; });
+    const length = Math.hypot(...sum) || 1;
+
+    let inks = 0;
+    let others = 0;
+    eachInk((r, g, b, strength) => {
+        inks++;
+        if ((r * sum[0] + g * sum[1] + b * sum[2]) / (strength * length) < 0.97) others++;
+    });
+    return others < inks * 0.03;
+}
+
+// A logo saved without see-through parts (any JPG) comes on a white box, which cut
+// vinyl wouldn't have. Returns the logo without it, or null if there is no such box.
+// In a one-colour logo the white inside letters goes too; with more colours, white
+// inside the design is probably meant to be there, so only the outside goes.
+function removeWhiteBackground(source) {
+    const { width, height } = source;
+    const count = width * height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(source, 0, 0);
+    const pixels = context.getImageData(0, 0, width, height);
+    const data = pixels.data;
+
+    const lightness = i => Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+    const isWhite = i => data[i * 4 + 3] > 250 && lightness(i) >= WHITE;
+
+    // there is a white box if nearly all of the outside edge is white
+    const edge = [];
+    for (let x = 0; x < width; x++) edge.push(x, count - width + x);
+    for (let y = 1; y < height - 1; y++) edge.push(y * width, y * width + width - 1);
+    if (edge.filter(isWhite).length < edge.length * 0.8) return null;
+
+    const gone = new Uint8Array(count);
+    if (isOneColour(data)) {
+        for (let i = 0; i < count; i++) gone[i] = isWhite(i) ? 1 : 0;
+    } else {
+        // spread inwards from the edge, stopping at the design
+        const queue = [];
+        const take = i => {
+            if (gone[i] || !isWhite(i)) return;
+            gone[i] = 1;
+            queue.push(i);
+        };
+        edge.forEach(take);
+        while (queue.length) {
+            const i = queue.pop();
+            if (i % width > 0) take(i - 1);
+            if (i % width < width - 1) take(i + 1);
+            if (i >= width) take(i - width);
+            if (i < count - width) take(i + width);
+        }
+    }
+
+    let left = 0;
+    for (let i = 0; i < count; i++) {
+        if (gone[i]) {
+            data[i * 4 + 3] = 0;
+            continue;
+        }
+        left++;
+        // pale pixels next to what was removed would leave a white rim
+        const light = lightness(i);
+        if (light > SOFT_EDGE && (gone[i - 1] || gone[i + 1] || gone[i - width] || gone[i + width])) {
+            data[i * 4 + 3] *= Math.max(0, WHITE - light) / (WHITE - SOFT_EDGE);
+        }
+    }
+    if (left < count / 1000) return null; // the logo itself is white: leave it be
+
+    context.putImageData(pixels, 0, 0);
+    return canvas;
+}
+
 // draws an uploaded PNG, JPG or SVG onto a canvas the preview can use
 async function readArtwork(file) {
     let blob = file;
@@ -523,7 +613,14 @@ async function readArtwork(file) {
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
         const artwork = trimTransparent(canvas);
         // the logo's width in pixels in the file itself; an SVG is sharp at any size
-        artwork.sourceWidth = /\.svg$/i.test(file.name) ? Infinity : artwork.width / scale;
+        const sourceWidth = part => /\.svg$/i.test(file.name) ? Infinity : part.width / scale;
+        artwork.sourceWidth = sourceWidth(artwork);
+
+        const cutOut = removeWhiteBackground(artwork);
+        if (cutOut) {
+            artwork.cutOut = trimTransparent(cutOut);
+            artwork.cutOut.sourceWidth = sourceWidth(artwork.cutOut);
+        }
         return artwork;
     } finally {
         URL.revokeObjectURL(url);
@@ -564,7 +661,8 @@ function initConfigurator(root) {
         front: root.querySelector('[data-upload="front"]'),
         back: root.querySelector('[data-upload="back"]'),
     };
-    const images = { front: null, back: null };
+    const images = { front: null, back: null };   // what goes on the sign
+    const uploaded = { front: null, back: null }; // the logo as its file has it
     // cm each logo sits right of and above the middle of its board
     const offsets = { front: { x: 0, y: 0 }, back: { x: 0, y: 0 } };
     const moveHint = root.querySelector('[data-move-hint]');
@@ -575,6 +673,22 @@ function initConfigurator(root) {
     const chosenIndex = field => Number(chosen(field)?.dataset.index || 0);
     const isBlank = () => !!chosen('finishes')?.hasAttribute('data-hide-sides');
     const slider = side => uploads[side].querySelector('input[type="range"]');
+    const whiteSwitch = side => uploads[side].querySelector('[data-white] input');
+
+    // without its white box, unless it has none or they want it kept
+    function pickImage(side) {
+        const image = uploaded[side];
+        images[side] = image?.cutOut && whiteSwitch(side).checked ? image.cutOut : image;
+    }
+
+    // the switch only shows for a logo that came on a white box
+    function showBackground(side, blank) {
+        const hasWhite = !!uploaded[side]?.cutOut;
+        const choice = whiteSwitch(side).checked ? 'removed' : 'kept';
+        uploads[side].querySelector('[data-white]').hidden = !hasWhite;
+        whiteSwitch(side).disabled = blank;
+        uploads[side].querySelector('[data-background-value]').value = hasWhite && !blank ? choice : '';
+    }
 
     function sync() {
         const blank = isBlank();
@@ -589,7 +703,10 @@ function initConfigurator(root) {
         uploads.back.hidden = !separate;
         const frontName = uploads.front.querySelector('.configurator__drop-side');
         frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;
-        Object.keys(uploads).forEach(side => showSize(side, blank ? null : images[side]));
+        Object.keys(uploads).forEach(side => {
+            showSize(side, blank ? null : images[side]);
+            showBackground(side, blank);
+        });
         moveHint.hidden = blank || !(images.front || (separate && images.back));
 
         view?.setColor(config.colors[chosenIndex('colors')] || {});
@@ -702,7 +819,9 @@ function initConfigurator(root) {
         }
 
         if (problem) input.value = ''; // never send a file the preview rejected
-        images[side] = image;
+        uploaded[side] = image;
+        whiteSwitch(side).checked = true; // each new file starts without its white box
+        pickImage(side);
         if (!image) offsets[side] = { x: 0, y: 0 };
         showFile(side, image ? file.name : '');
         showError(problem);
@@ -743,7 +862,8 @@ function initConfigurator(root) {
         });
         Object.entries(uploads).forEach(([side, upload]) => {
             const file = upload.querySelector('input[type="file"]').files[0];
-            if (images[side] && file) design.logos[side] = { file, size: slider(side).value, offset: offsets[side] };
+            if (!images[side] || !file) return;
+            design.logos[side] = { file, size: slider(side).value, offset: offsets[side], keepWhite: !whiteSwitch(side).checked };
         });
         withDesigns(database, 'readwrite', store => store.put(design, product))
             .catch(error => console.warn('sufo configurator:', error));
@@ -762,6 +882,8 @@ function initConfigurator(root) {
             slider(side).value = logo.size;
             offsets[side] = logo.offset;
             await useFile(side, input);
+            whiteSwitch(side).checked = !logo.keepWhite;
+            pickImage(side);
         }
         // after the logos, because adding one changes a blank finish by itself
         Object.entries(design.options).forEach(([field, index]) => {
@@ -790,6 +912,10 @@ function initConfigurator(root) {
 
         input.addEventListener('change', () => useFile(side, input));
         slider(side).addEventListener('input', sync);
+        whiteSwitch(side).addEventListener('change', () => {
+            pickImage(side);
+            sync();
+        });
         // bring the side being resized into view
         ['pointerdown', 'focus'].forEach(type => slider(side).addEventListener(type, () => {
             if (view && !uploads.back.hidden) view.turnTo(side === 'back' ? BACK_ANGLE : FRONT_ANGLE);
