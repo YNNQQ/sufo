@@ -2115,20 +2115,31 @@ details {
     margin-bottom: 0;
 }
 
+/* the choices share one bar, with the menu's sliding highlight behind the picked one */
 .configurator__options {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
+    align-self: flex-start;
     gap: var(--space-1);
 }
 
-.configurator__option {
-    outline: var(--outline);
-    padding-block: var(--space-1);
+/* no background or blur of their own, so the highlight shows through */
+.configurator__options .configurator__option.button {
+    position: relative;
+    z-index: 1;
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 .configurator__option[aria-pressed="true"] {
-    background-color: var(--btn-highlight-bg);
-    color: var(--btn-highlight-fg);
+    color: var(--btn-active-fg);
+}
+
+/* faded along with its buttons while they can't be used */
+.configurator__options:has(:disabled) .island__highlight.is-visible {
+    opacity: 0.35;
 }
 
 .configurator__price {
@@ -2149,22 +2160,34 @@ details {
     background-color: var(--color-white);
 }
 
+.configurator__file {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+}
+
 .configurator__drop {
     display: flex;
     flex: 1;
     flex-direction: column;
     width: 100%;
     padding: var(--space-2);
-    border: 1px dashed var(--color-grey);
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
+    background-color: var(--color-white-66);
     cursor: pointer;
     transition: border-color var(--animation-fast), background-color var(--animation-fast);
 }
 
-.configurator__drop:hover,
-.configurator__drop:focus-within,
+.configurator__file:hover .configurator__drop,
 .configurator__drop.is-over {
-    border-color: var(--color-black);
+    background-color: var(--color-hover-grey);
+}
+
+.configurator__drop:focus-within {
+    border-color: var(--color-dark-grey);
 }
 
 /* visually hidden, still reachable by keyboard */
@@ -2202,7 +2225,7 @@ details {
     flex: 1;
     -webkit-appearance: auto;
     appearance: auto;
-    accent-color: var(--color-black);
+    accent-color: var(--color-dark-grey);
     height: auto;
     padding: 0;
     border: 0;
@@ -2210,24 +2233,54 @@ details {
 }
 
 .configurator__option:disabled,
-.configurator__size:has(input:disabled),
-.configurator__remove:disabled {
+.configurator__size:has(input:disabled) {
     opacity: 0.35;
     cursor: default;
 }
 
+/* a small cross in the corner of the upload field, there once it holds a file */
 .configurator__remove {
-    align-self: flex-start;
-    outline: var(--outline);
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-4);
+    height: var(--space-4);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-white);
+    color: var(--color-dark-grey);
+    cursor: pointer;
+    transition: background-color var(--animation-fast), color var(--animation-fast);
 }
 
-/* one row, so the switch adds no height unless the card is too narrow for it */
-.configurator__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-    width: 100%;
+.configurator__remove:hover,
+.configurator__remove:focus-visible {
+    background-color: var(--color-dark-grey);
+    color: var(--color-white);
+}
+
+.configurator__remove[hidden] {
+    display: none;
+}
+
+/* a long file name is cut off before it reaches the cross */
+.configurator__file:has(.configurator__remove:not([hidden])) .configurator__drop-title {
+    margin-right: var(--space-4);
+}
+
+/* the site's plus, turned into a cross */
+.configurator__remove .icon {
+    background-color: transparent;
+    transform: rotate(45deg);
+}
+
+.configurator__remove .icon svg {
+    width: calc(var(--space-1) * 1.5);
+    height: calc(var(--space-1) * 1.5);
 }
 
 .configurator__white {
@@ -2249,7 +2302,7 @@ details {
     width: auto;
     height: auto;
     margin: 0;
-    accent-color: var(--color-black);
+    accent-color: var(--color-dark-grey);
 }
 
 .configurator__error {
@@ -2771,6 +2824,16 @@ body:has([data-menu][data-open]) .corner-sign {
     /* so the logo comes first, straight under the sign */
     .configurator__group--logo {
         order: -1;
+    }
+
+    /* a bit taller, so they are easier to tap */
+    .configurator__option {
+        padding-block: var(--space-1);
+    }
+
+    /* tight enough for the four colours to fit on one line */
+    .configurator__option:has(.choice-list__swatch) {
+        padding-right: var(--space-1);
     }
 
     .corner-sign {

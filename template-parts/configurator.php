@@ -42,24 +42,28 @@ $config = [
             <?php foreach (['colors', 'finishes', 'sides'] as $key): ?>
             <?php if (empty($options[$key])) continue; ?>
             <div class="configurator__group" data-config-group="<?php echo esc_attr($key); ?>">
-                <span class="configurator__label h6"><?php echo esc_html($field_labels[$key]); ?></span>
-                <div class="configurator__options"><?php echo sufo_render_configurator_options($key, $options[$key]); ?></div>
+                <span class="configurator__label h5"><?php echo esc_html($field_labels[$key]); ?></span>
+                <div class="configurator__options island nav-highlight"><?php echo sufo_render_configurator_options($key, $options[$key]); ?></div>
             </div>
             <?php endforeach; ?>
 
             <div class="configurator__group configurator__group--logo">
-                <span class="configurator__label h6"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
+                <span class="configurator__label h5"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
 
                 <div class="configurator__uploads">
                     <?php foreach (['front' => 'Front', 'back' => 'Back'] as $side => $side_label): ?>
                     <div class="configurator__upload card card--padded" data-upload="<?php echo esc_attr($side); ?>"<?php echo $side === 'back' ? ' hidden' : ''; ?>>
-                        <label class="configurator__drop">
-                            <input type="file" name="sufo_artwork_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" accept=".png,.jpg,.jpeg,.svg">
-                            <span class="configurator__drop-side h6" data-separate="<?php echo esc_attr(sufo_pll__($side_label)); ?>" data-shared="<?php echo esc_attr(sufo_pll__('Both sides')); ?>"><?php echo esc_html(sufo_pll__($side === 'front' ? 'Both sides' : $side_label)); ?></span>
-                            <span class="configurator__drop-title" data-file-name data-empty="<?php echo esc_attr(sufo_pll__('Upload your logo')); ?>"><?php echo esc_html(sufo_pll__('Upload your logo')); ?></span>
-                            <?php $hint = sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb); ?>
-                            <span class="configurator__drop-hint h6" aria-live="polite" data-default="<?php echo esc_attr($hint); ?>"><?php echo esc_html($hint); ?></span>
-                        </label>
+                        <div class="configurator__file">
+                            <label class="configurator__drop">
+                                <input type="file" name="sufo_artwork_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" accept=".png,.jpg,.jpeg,.svg">
+                                <span class="configurator__drop-side h6" data-separate="<?php echo esc_attr(sufo_pll__($side_label)); ?>" data-shared="<?php echo esc_attr(sufo_pll__('Both sides')); ?>"><?php echo esc_html(sufo_pll__($side === 'front' ? 'Both sides' : $side_label)); ?></span>
+                                <span class="configurator__drop-title" data-file-name data-empty="<?php echo esc_attr(sufo_pll__('Upload your logo')); ?>"><?php echo esc_html(sufo_pll__('Upload your logo')); ?></span>
+                                <?php $hint = sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb); ?>
+                                <span class="configurator__drop-hint h6" aria-live="polite" data-default="<?php echo esc_attr($hint); ?>"><?php echo esc_html($hint); ?></span>
+                            </label>
+                            <?php // beside the label rather than in it, so pressing it never opens the file picker ?>
+                            <button type="button" class="configurator__remove" data-remove aria-label="<?php echo esc_attr(sufo_pll__('Remove')); ?>" title="<?php echo esc_attr(sufo_pll__('Remove')); ?>" hidden><?php echo sufo_render_icon('plus'); ?></button>
+                        </div>
                         <label class="configurator__size">
                             <span class="h6" data-size-label data-empty="<?php echo esc_attr(sufo_pll__('Logo size')); ?>"><?php echo esc_html(sufo_pll__('Logo size')); ?></span>
                             <input type="range" min="20" max="100" value="70" aria-label="<?php echo esc_attr(sufo_pll__('Logo size')); ?>" disabled>
@@ -69,13 +73,10 @@ $config = [
                         <input type="hidden" name="sufo_artwork_left_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-left-value>
                         <input type="hidden" name="sufo_preview_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-preview-value>
                         <input type="hidden" name="sufo_artwork_background_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-background-value>
-                        <div class="configurator__actions">
-                            <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
-                            <label class="configurator__white h6" data-white hidden>
-                                <input type="checkbox" checked>
-                                <?php echo esc_html(sufo_pll__('Remove white background')); ?>
-                            </label>
-                        </div>
+                        <label class="configurator__white h6" data-white hidden>
+                            <input type="checkbox" checked>
+                            <?php echo esc_html(sufo_pll__('Remove white background')); ?>
+                        </label>
                     </div>
                     <?php endforeach; ?>
                 </div>

@@ -539,14 +539,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (island.dataset.navHighlightInit) return;
         island.dataset.navHighlightInit = 'true';
 
-        var menu = island.querySelector(':scope > ul');
-        if (!menu) return;
+        // a menu keeps its items in a list; a row of toggle buttons holds them itself
+        var list = island.querySelector(':scope > ul');
+        if (!list && !island.querySelector(':scope > [aria-pressed]')) return;
+        var menu = list || island;
+        var itemSelector = list ? 'li' : '[aria-pressed]';
 
         var highlight = createHighlight();
         menu.insertBefore(highlight, menu.firstChild);
 
         var activeItem = null; // whichever item the highlight currently sits on
-        var sectionItem = null; // the item matching the in-view section, if any
+        var sectionItem = null; // where it rests: the in-view section's item, or the picked toggle
         var isHovering = false;
 
         // below 1200px the menu becomes a horizontally-scrollable strip
@@ -646,8 +649,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.type === 'pointerover' && event.pointerType !== 'mouse') return;
             if (event.type === 'focusin' && !event.target.matches(':focus-visible')) return;
 
-            var item = event.target.closest('li');
-            if (!item || !menu.contains(item)) return;
+            var item = event.target.closest(itemSelector);
+            if (!item || !menu.contains(item) || item.disabled) return;
             isHovering = true;
             clearTimeout(leaveTimeout);
             if (item === activeItem) return;
@@ -681,8 +684,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if ('ResizeObserver' in window) {
             var resizeObserver = new ResizeObserver(syncActive);
             resizeObserver.observe(menu);
-            menu.querySelectorAll('li').forEach(function (li) {
-                resizeObserver.observe(li);
+            menu.querySelectorAll(itemSelector).forEach(function (item) {
+                resizeObserver.observe(item);
             });
         }
 
@@ -691,11 +694,24 @@ document.addEventListener('DOMContentLoaded', () => {
             document.fonts.ready.then(syncActive);
         }
 
-        var currentItem = menu.querySelector('li.is-current');
+        var currentItem = menu.querySelector(list ? 'li.is-current' : '[aria-pressed="true"]');
         if (currentItem) {
             sectionItem = currentItem;
             activeItem = currentItem;
             place(currentItem, false);
+        }
+
+        // toggles: the highlight moves to whichever one gets picked
+        if (!list) {
+            new MutationObserver(function () {
+                var picked = menu.querySelector('[aria-pressed="true"]');
+                if (!picked || picked === sectionItem) return;
+                sectionItem = picked;
+                // someone pointing at another choice keeps the highlight until they leave
+                if (isHovering || picked === activeItem) return;
+                activeItem = picked;
+                place(picked, true);
+            }).observe(menu, { subtree: true, attributeFilter: ['aria-pressed'] });
         }
 
         // scroll-spy: track which linked section is in view and keep its

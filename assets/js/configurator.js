@@ -823,7 +823,7 @@ function initConfigurator(root) {
         const label = uploads[side].querySelector('[data-file-name]');
         label.textContent = name || label.dataset.empty;
         label.title = name; // long names are cut off in the card
-        uploads[side].querySelector('[data-remove]').disabled = !name;
+        uploads[side].querySelector('[data-remove]').hidden = !name;
     }
 
     function showError(message) {
@@ -939,6 +939,7 @@ function initConfigurator(root) {
     Object.entries(uploads).forEach(([side, upload]) => {
         const input = upload.querySelector('input[type="file"]');
         const drop = upload.querySelector('.configurator__drop');
+        const field = drop.parentElement; // takes in the × too, so a file dropped on it still lands
 
         input.addEventListener('change', () => useFile(side, input));
         slider(side).addEventListener('input', sync);
@@ -955,12 +956,12 @@ function initConfigurator(root) {
             useFile(side, input);
         });
 
-        ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => {
+        ['dragenter', 'dragover'].forEach(type => field.addEventListener(type, event => {
             event.preventDefault();
             drop.classList.add('is-over');
         }));
-        drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
-        drop.addEventListener('drop', event => {
+        field.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+        field.addEventListener('drop', event => {
             event.preventDefault();
             drop.classList.remove('is-over');
             if (!event.dataTransfer.files.length) return;
