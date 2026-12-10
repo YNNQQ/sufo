@@ -2259,15 +2259,6 @@ details {
         order: -1;
     }
 
-    .configurator__drop-hint {
-        min-height: 4lh;
-    }
-
-    /* a card on its own is wide enough for the warning in two lines */
-    .configurator__upload:has(+ .configurator__upload[hidden]) .configurator__drop-hint {
-        min-height: 2lh;
-    }
-
     /* two cards side by side are too narrow for the size next to its slider */
     .configurator__size {
         flex-direction: column;
