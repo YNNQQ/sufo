@@ -1593,8 +1593,9 @@ details {
 
 /* Choice List & Customise groups */
 
-.choice-list__swatch {
-    background-color: var(--swatch-color, var(--color-grey));
+.choice-list__swatch,
+.button .choice-list__swatch.icon {
+    background-color: var(--swatch-color, transparent);
 }
 
 .choice-list__option {
@@ -2079,7 +2080,7 @@ details {
 .configurator__controls {
     display: flex;
     flex-direction: column;
-    gap: var(--space-px-15);
+    gap: var(--space-px-20);
 }
 
 .configurator__intro .wp-block-heading:last-child,
@@ -2131,6 +2132,7 @@ details {
     background-color: transparent;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    will-change: transform;
 }
 
 .configurator__option[aria-pressed="true"] {
