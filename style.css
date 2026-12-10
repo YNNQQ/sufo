@@ -1162,6 +1162,11 @@ details {
     margin-left: var(--space-1);
 }
 
+.object-bar.island .object-bar__price:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
 .object-bar__vat {
     color: var(--color-dark-grey);
     background-color: var(--color-white);
