@@ -6,16 +6,6 @@
  * @package SU—F Objects
  */
 
-// Remove WP's auto-injected site icon tags — we output our own in header.php
-remove_action('wp_head', 'wp_site_icon', 99);
-
-
-// add_action('init', function() {
-//   wp_create_user('tempadmin', 'temppassword123', 'your@email.com');
-//   $user = get_user_by('login', 'tempadmin');
-//   $user->set_role('administrator');
-// });
-
 add_filter('show_admin_bar', '__return_false');
 add_filter('upload_size_limit', fn() => 512 * MB_IN_BYTES);
 
@@ -83,6 +73,7 @@ add_action('init', function () {
         'Configure toggle label'        => 'Configure',
         'Language switcher label'       => 'Languages',
         'Buy button prefix'             => 'Buy for',
+        'Buy button unavailable label'  => 'Unavailable',
         'Price VAT suffix'              => 'excl. VAT',
         'Customise group: color'        => 'Color',
         'Customise group: finish'       => 'Finish',
@@ -95,6 +86,10 @@ add_action('init', function () {
         'Checkout error: payments not configured' => 'Payments are not configured.',
         'Checkout error: below minimum'        => 'This product cannot be purchased online. Please contact us to order.',
         'Checkout error: session failed'       => 'Could not start checkout. Please try again.',
+        'Checkout notice: success title'       => 'Thank you for your order.',
+        'Checkout notice: success text'        => 'You will receive a confirmation email shortly.',
+        'Checkout notice: cancelled title'     => 'Your checkout was cancelled.',
+        'Checkout notice: cancelled text'      => 'Nothing has been charged.',
         'Stripe VAT note'                => 'Incl. %1$s%% VAT (€%2$s excl. VAT)',
         'Stripe submit message'          => 'Total €%1$s includes %2$s%% Belgian VAT.',
     ];
@@ -1187,9 +1182,22 @@ function sufo_checkout_notice(): string {
     return sprintf(
         '<div class="island checkout-notice checkout-notice--%s" role="status"><span class="checkout-notice__title">%s</span><span class="checkout-notice__body">%s</span></div>',
         esc_attr($status),
-        esc_html($messages[$status][0]),
-        esc_html($messages[$status][1])
+        esc_html(sufo_pll__($messages[$status][0])),
+        esc_html(sufo_pll__($messages[$status][1]))
     );
+}
+
+// Front page in the language the customer checked out from, so the notice above
+// shows in it. admin-post.php has no language of its own, so the form posts it.
+function sufo_checkout_return_url(string $query): string {
+    $home = home_url('/');
+    $lang = sanitize_key($_POST['sufo_lang'] ?? '');
+
+    if (function_exists('pll_home_url') && in_array($lang, pll_languages_list(), true)) {
+        $home = pll_home_url($lang);
+    }
+
+    return $home . (str_contains($home, '?') ? '&' : '?') . $query;
 }
 
 add_action('admin_post_nopriv_sufo_checkout', 'sufo_start_checkout');
@@ -1241,8 +1249,8 @@ function sufo_start_checkout() {
     $body = [
         'mode'                  => 'payment',
         // Stripe substitutes the real id, letting the return visit sync the order
-        'success_url'           => home_url('/?checkout=success&session_id={CHECKOUT_SESSION_ID}'),
-        'cancel_url'            => home_url('/?checkout=cancelled'),
+        'success_url'           => sufo_checkout_return_url('checkout=success&session_id={CHECKOUT_SESSION_ID}'),
+        'cancel_url'            => sufo_checkout_return_url('checkout=cancelled'),
         'line_items[0][quantity]'                        => 1,
         'line_items[0][price_data][currency]'            => 'eur',
         'line_items[0][price_data][unit_amount]'         => (int) round($unit_amount * 100),
@@ -1305,6 +1313,12 @@ function sufo_start_checkout() {
         'total'      => $total_incl_vat,
         'selected'   => $resolved['selected'],
     ]);
+
+    // never send the customer off to pay for an order we have no record of
+    if (!$order_id) {
+        error_log('sufo checkout: could not save the order for session ' . ($session['id'] ?? ''));
+        wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
+    }
 
     wp_redirect($session['url']);
     exit;

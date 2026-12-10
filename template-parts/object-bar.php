@@ -49,10 +49,17 @@ $language_links = sufo_language_links();
             <input type="hidden" name="action" value="sufo_checkout">
             <input type="hidden" name="post_id" value="<?php echo esc_attr($post_id); ?>">
             <?php wp_nonce_field('sufo_checkout_' . $post_id, 'sufo_checkout_nonce'); ?>
+            <?php if (function_exists('pll_current_language')): ?>
+            <input type="hidden" name="sufo_lang" value="<?php echo esc_attr(pll_current_language()); ?>">
+            <?php endif; ?>
             <?php foreach (array_keys($options) as $option_key): ?>
             <input type="hidden" name="options[<?php echo esc_attr($option_key); ?>]" value="0" data-checkout-option="<?php echo esc_attr($option_key); ?>">
             <?php endforeach; ?>
+            <?php if (sufo_is_available($post_id)): ?>
             <button type="submit" class="object-bar__price button btn--highlight"><span><?php echo esc_html(sufo_pll__('Buy for')); ?></span> <span data-price-value>€<?php echo esc_html(sufo_format_price($price)); ?></span> <span class="object-bar__vat icon"><?php echo esc_html(sufo_pll__('excl. VAT')); ?></span></button>
+            <?php else: ?>
+            <button type="button" class="object-bar__price button btn--highlight" disabled><?php echo esc_html(sufo_pll__('Unavailable')); ?></button>
+            <?php endif; ?>
         </form>
     </div>
 
