@@ -216,11 +216,19 @@ function sufo_meta_box_css(): string {
 // Enqueue styles and scripts
 function enqueue_assets()
 {
+    // Colours, loaded with their own version number so a change isn't held back by the browser cache
+    wp_enqueue_style(
+        'sufo-colors',
+        get_template_directory_uri() . '/assets/css/colors.css',
+        [],
+        filemtime(get_template_directory() . '/assets/css/colors.css')
+    );
+
     // Theme stylesheet
     wp_enqueue_style(
         'sufo-style',
         get_stylesheet_uri(),
-        [],
+        ['sufo-colors'],
         filemtime(get_stylesheet_directory() . '/style.css')
     );
 
