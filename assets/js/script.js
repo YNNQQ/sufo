@@ -1091,11 +1091,42 @@ document.addEventListener('click', function (event) {
     if (toggle && !menu.hasAttribute('data-open')) toggle.click();
 });
 
-// header logo: show the post title after a delay
-window.setTimeout(function () {
-    const headerLogo = document.querySelector('#site-header .header-logo');
+// header logo: show the post title after a delay. From then on the SU—F logo
+// scrolls away with the page, and the title moves into its place.
+(function () {
+    const header = document.getElementById('site-header');
+    const headerLogo = header && header.querySelector('.header-logo');
+    if (!headerLogo) return;
 
-    if (headerLogo) {
-        headerLogo.classList.add('is-showing-post-title');
+    function update() {
+        if (!headerLogo.classList.contains('is-showing-post-title')) return;
+
+        const scrolled = Math.min(Math.max(window.scrollY, 0), header.offsetHeight);
+        headerLogo.style.setProperty('--logo-scrolled', scrolled + 'px');
+        headerLogo.classList.toggle('is-logo-gone', scrolled === header.offsetHeight);
     }
-}, 4000);
+
+    window.addEventListener('scroll', update, { passive: true });
+
+    window.setTimeout(function () {
+        headerLogo.classList.add('is-showing-post-title');
+        update();
+    }, 4000);
+})();
+// CookieYes preference window: hide the bottom fade once its content is scrolled to the end
+(function () {
+    function sync(body) {
+        const center = body.closest('.cky-preference-center');
+        if (center) center.classList.toggle('is-scrolled-end', body.scrollTop + body.clientHeight >= body.scrollHeight - 1);
+    }
+
+    document.addEventListener('scroll', function (event) {
+        if (event.target.classList && event.target.classList.contains('cky-preference-body-wrapper')) sync(event.target);
+    }, true);
+
+    // CookieYes builds the window itself: re-check when it opens or an accordion / "Show more" changes its height
+    new MutationObserver(function () {
+        const body = document.querySelector('.cky-modal-open .cky-preference-body-wrapper');
+        if (body) sync(body);
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded'] });
+})();

@@ -68,6 +68,7 @@ add_action('init', function () {
         'Footer contact column'         => 'Contact',
         'Footer Ask AI column'          => 'Ask AI',
         'Footer newsletter column'      => 'Newsletter',
+        'Footer cookie settings link'   => 'Cookie settings',
         'Newsletter signup blurb'       => 'Sign up and get the latest news and insights.',
         'Newsletter consent text'       => 'By completing and sending this form you accept our privacy statement.',
         'Configure toggle label'        => 'Configure',
@@ -607,6 +608,21 @@ function sufo_inject_icons(string $html): string {
 // covers block content (buttons, etc) and wp_nav_menu() items (menu-item CSS classes)
 add_filter('render_block', 'sufo_inject_icons');
 add_filter('wp_nav_menu_items', 'sufo_inject_icons');
+
+// "Cookie settings" in the footer reopens the cookie banner (CookieYes), whose
+// own floating button is hidden. Sits before the © line when that ends the menu.
+add_filter('wp_nav_menu_items', function ($items, $args) {
+    if (($args->theme_location ?? '') !== 'footer') return $items;
+
+    $link = '<li class="menu-item"><a href="#" class="cky-banner-element">' . esc_html(sufo_pll__('Cookie settings')) . '</a></li>';
+    $last = strrpos($items, '<li');
+
+    if ($last !== false && strpos(substr($items, $last), '©') !== false) {
+        return substr_replace($items, $link, $last, 0);
+    }
+
+    return $items . $link;
+}, 10, 2);
 
 
 // ============================================================

@@ -335,9 +335,7 @@ h6,
 
 [class*="grid--"],
 .section [class*="grid--"],
-.footer__nav,
-.cky-box-bottom-left,
-.cky-modal {
+.footer__nav {
     display: grid;
     gap: var(--space-px-40) var(--space-10);
 }
@@ -346,9 +344,7 @@ h6,
     gap: var(--space-px-20);
 }
 
-.grid--12,
-.cky-box-bottom-left,
-.cky-modal {
+.grid--12 {
     grid-template-columns: repeat(12, 1fr);
 }
 
@@ -486,6 +482,7 @@ figure+.wp-block-heading {
 }
 
 .header-logo {
+    --logo-width: calc(var(--space-15) + var(--space-1));
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -493,9 +490,17 @@ figure+.wp-block-heading {
 }
 
 .header-logo svg {
-    width: calc(var(--space-15) + var(--space-1));
+    width: var(--logo-width);
     height: auto;
     fill: var(--color-grey);
+    /* script.js sets how far the page has scrolled it up */
+    translate: 0 calc(-1 * var(--logo-scrolled, 0px));
+    transition: margin-left var(--animation-base);
+}
+
+/* once it is out of sight, the title slides into its place */
+.header-logo.is-logo-gone svg {
+    margin-left: calc(-1 * (var(--logo-width) + var(--space-2)));
 }
 
 .header-logo h2 {
@@ -712,6 +717,347 @@ input::placeholder {
 
 .footer__col--newsletter:has(.mailerlite-form-inputs[style*="display: none"]) .footer__consent {
     display: none;
+}
+
+/* Cookie banner (CookieYes), copied from sufs.suf.studio, its warmer greys included */
+
+.cky-consent-container,
+.cky-modal,
+.cky-overlay {
+    --color-black: #343434;
+    --color-dark-grey: #555350;
+    --color-grey: #807c78;
+    --color-stone: #d1cdca;
+    --color-white: #f7f6f4;
+    --color-white-66: rgb(231 228 225 / 66%);
+
+    --scheme-bg: var(--color-white-66);
+    --scheme-text: var(--color-grey);
+    --scheme-accent: var(--color-black);
+    --scheme-solid-bg: var(--color-white);
+
+    --btn-bg: var(--color-stone);
+    --btn-fg: var(--color-grey);
+    --btn-bg-hover: var(--color-stone);
+    --btn-fg-hover: var(--color-dark-grey);
+    --btn-highlight-bg: var(--color-dark-grey);
+    --btn-highlight-fg: var(--color-white);
+    --btn-highlight-bg-hover: var(--color-black);
+    --btn-highlight-fg-hover: var(--color-white);
+
+    --outline: 1px solid var(--color-stone);
+    --outline-offset: -1px;
+    --btn-pad: 3.5px var(--space-2) 4.5px;
+    --rhythm-base: calc(var(--fs-base) * var(--lh-default));
+    --rhythm-sm: calc(var(--fs-sm) * var(--lh-default));
+}
+
+.cky-consent-bar,
+.cky-preference-center {
+    color: var(--scheme-text);
+    fill: var(--scheme-text);
+}
+
+.cky-box-bottom-left,
+body .cky-modal.cky-modal-open {
+    display: grid;
+    gap: var(--section-pad-md) var(--space-px-40);
+    grid-template-columns: repeat(12, 1fr);
+}
+
+.cky-consent-container .cky-notice .cky-title,
+.cky-consent-container .cky-notice .cky-notice-des *,
+body .cky-modal .cky-preference-title,
+body .cky-modal .cky-accordion-btn,
+body .cky-preference-content-wrapper * {
+    font-size: var(--fs-base);
+    line-height: var(--lh-default);
+    letter-spacing: var(--ls-wide);
+    margin-bottom: var(--rhythm-base);
+}
+
+.cky-consent-container .cky-notice .cky-title,
+body .cky-modal .cky-preference-title,
+body .cky-modal .cky-accordion-btn {
+    font-weight: var(--fw-md);
+    color: var(--scheme-accent);
+}
+
+body .cky-modal .cky-cookie-des-table,
+body .cky-audit-table .cky-empty-cookies-text {
+    font-size: var(--fs-sm);
+    line-height: var(--lh-default);
+    letter-spacing: var(--ls-wide);
+    font-weight: var(--fw-rg);
+    margin-bottom: var(--rhythm-sm);
+}
+
+.cky-consent-container .cky-notice-btn-wrapper button,
+.cky-modal .cky-prefrence-btn-wrapper button {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--btn-pad);
+    border-radius: var(--radius-sm);
+    outline: 0.5px solid transparent;
+    outline-offset: var(--outline-offset);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    color: var(--scheme-text);
+    transition: color var(--animation-fast), background-color var(--animation-fast);
+}
+
+body .cky-modal .cky-always-active {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--fs-xs);
+    letter-spacing: var(--ls-wide);
+    font-weight: var(--fw-md);
+    padding: calc(var(--space-1) / 2) calc(var(--space-1) * 1.5) calc(var(--space-1) / 2);
+    outline: var(--outline);
+    outline-offset: var(--outline-offset);
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--scheme-text);
+}
+
+body .cky-consent-bar .cky-notice,
+body .cky-modal .cky-preference-center,
+body .cky-modal .cky-audit-table {
+    outline: var(--outline);
+    outline-offset: var(--outline-offset);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-default);
+    backdrop-filter: blur(var(--backdrop-blur));
+    -webkit-backdrop-filter: blur(var(--backdrop-blur));
+}
+
+body .cky-btn-revisit-wrapper {
+    display: none !important;
+}
+
+body .cky-consent-container {
+    pointer-events: none;
+    width: calc(100vw - var(--section-pad-md) * 2);
+    left: var(--section-pad-md);
+    bottom: calc(var(--space-5) + var(--space-px-40) + var(--space-2));
+}
+
+body .cky-consent-container .cky-consent-bar {
+    pointer-events: auto;
+    position: relative;
+    padding: 0;
+    border-radius: 0;
+    grid-column: span 4;
+    min-width: var(--width-7);
+    border: unset !important;
+    background: transparent !important;
+    box-shadow: unset;
+}
+
+body .cky-consent-bar .cky-notice {
+    padding: var(--space-px-20);
+    background: var(--scheme-bg);
+}
+
+.cky-consent-bar>[data-cky-tag*="powered-by"],
+.cky-consent-bar>div:has(> [data-cky-tag="powered-by"]) {
+    display: none !important;
+}
+
+.cky-title,
+body .cky-notice-des {
+    color: var(--scheme-text) !important;
+    overflow-y: hidden;
+}
+
+.cky-consent-container .cky-notice-btn-wrapper {
+    gap: var(--space-1);
+    margin-top: unset;
+}
+
+.cky-consent-container .cky-notice-btn-wrapper button:not(.cky-btn-customize) {
+    color: var(--btn-highlight-fg) !important;
+    background-color: var(--btn-highlight-bg) !important;
+}
+
+.cky-consent-container .cky-notice-btn-wrapper button:not(.cky-btn-customize):hover {
+    color: var(--btn-highlight-fg-hover) !important;
+    background-color: var(--btn-highlight-bg-hover) !important;
+}
+
+.cky-consent-container .cky-notice-btn-wrapper button.cky-btn-customize {
+    color: var(--btn-fg) !important;
+    background-color: var(--btn-bg) !important;
+}
+
+.cky-consent-container .cky-notice-btn-wrapper button.cky-btn-customize:hover {
+    color: var(--btn-fg-hover) !important;
+    background-color: var(--btn-bg-hover) !important;
+}
+
+/* preference window */
+
+body .cky-overlay {
+    background-color: var(--color-white-66);
+    backdrop-filter: blur(var(--backdrop-blur-scrim));
+    -webkit-backdrop-filter: blur(var(--backdrop-blur-scrim));
+    opacity: 1;
+}
+
+body .cky-modal {
+    background: transparent;
+    box-shadow: unset;
+    width: calc(100vw - var(--section-pad-md) * 2);
+}
+
+body .cky-modal .cky-preference-center {
+    grid-column: 4 / span 6;
+    min-width: var(--width-9);
+    width: auto;
+    max-width: none;
+    color: var(--scheme-text) !important;
+    border: 0 !important;
+    background: var(--scheme-bg) !important;
+}
+
+body .cky-modal .cky-preference-header {
+    padding: var(--space-px-20);
+    border: unset;
+}
+
+body .cky-modal * {
+    color: var(--scheme-text) !important;
+}
+
+body .cky-modal .cky-preference-title {
+    margin-bottom: 0;
+}
+
+body .cky-modal .cky-preference-header .cky-btn-close {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+body .cky-modal .cky-preference-body-wrapper {
+    padding: 0 var(--space-px-20);
+    scrollbar-width: none;
+}
+
+body .cky-modal .cky-preference-body-wrapper::-webkit-scrollbar {
+    display: none;
+}
+
+body .cky-modal .cky-footer-shadow {
+    height: var(--space-5);
+    background: linear-gradient(to bottom, transparent, var(--color-white)) !important;
+    pointer-events: none;
+    transition: opacity var(--animation-fast);
+}
+
+/* script.js sets this class */
+body .cky-modal .cky-preference-center.is-scrolled-end .cky-footer-shadow {
+    opacity: 0;
+}
+
+body .cky-modal .cky-preference-content-wrapper {
+    padding-block: 0 calc(var(--rhythm-base) * 2);
+    border-bottom: unset;
+}
+
+body .cky-modal .cky-preference-content-wrapper p:last-of-type,
+body .cky-modal .cky-accordion-header-des p {
+    margin-bottom: 0;
+}
+
+body .cky-modal .cky-show-desc-btn {
+    color: var(--scheme-accent) !important;
+    font: inherit;
+    font-size: var(--fs-base);
+    line-height: var(--lh-default);
+    margin-top: var(--rhythm-base);
+}
+
+body .cky-modal .cky-horizontal-separator {
+    display: none;
+}
+
+body .cky-modal .cky-accordion {
+    border-bottom: 0;
+}
+
+body .cky-accordion .cky-accordion-item {
+    margin-top: unset;
+}
+
+body .cky-modal .cky-accordion-header {
+    align-items: flex-start;
+}
+
+body .cky-modal .cky-accordion-header-des {
+    margin: unset;
+}
+
+body .cky-modal .cky-accordion-header-des p {
+    font-size: var(--fs-sm);
+    margin-bottom: var(--rhythm-base);
+}
+
+body .cky-modal .cky-audit-table {
+    border: 0 !important;
+    background-color: var(--color-white) !important;
+}
+
+body .cky-modal .cky-cookie-des-table,
+body .cky-audit-table .cky-empty-cookies-text {
+    padding: var(--space-2);
+    border-color: var(--scheme-solid-bg);
+}
+
+body .cky-modal .cky-cookie-des-table:last-child {
+    margin-bottom: calc(var(--rhythm-sm) * 2);
+}
+
+body .cky-modal .cky-audit-table .cky-cookie-des-table li {
+    padding: 0;
+    margin-bottom: var(--rhythm-sm);
+}
+
+body .cky-modal .cky-cookie-des-table li div:first-child {
+    font-weight: var(--fw-md);
+}
+
+body .cky-modal .cky-footer-wrapper>div:has(> [data-cky-tag="detail-powered-by"]) {
+    display: none !important;
+}
+
+body .cky-modal .cky-prefrence-btn-wrapper {
+    justify-content: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-px-20);
+    border-top: 0;
+}
+
+body .cky-modal .cky-prefrence-btn-wrapper button:not(.cky-btn-reject) {
+    color: var(--btn-highlight-fg) !important;
+    background-color: var(--btn-highlight-bg) !important;
+}
+
+body .cky-modal .cky-prefrence-btn-wrapper button:not(.cky-btn-reject):hover {
+    color: var(--btn-highlight-fg-hover) !important;
+    background-color: var(--btn-highlight-bg-hover) !important;
+}
+
+body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject {
+    color: var(--btn-fg) !important;
+    background-color: var(--btn-bg) !important;
+}
+
+body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
+    color: var(--btn-fg-hover) !important;
+    background-color: var(--btn-bg-hover) !important;
 }
 
 /* #endregion */
@@ -2085,17 +2431,71 @@ details {
 
     .section [class*="grid--"],
     [class*="grid--"],
-    .footer__nav,
-    .cky-box-bottom-left,
-    .cky-modal {
+    .footer__nav {
         gap: var(--space-px-20) var(--space-10);
     }
 
     .section [class*="grid--"],
-    .footer__nav,
+    .footer__nav {
+        grid-template-columns: repeat(1, 1fr);
+    }
+
+    /* Cookie banner */
+    .cky-consent-container,
+    .cky-modal {
+        --btn-pad: 3.5px 8px 4.5px;
+    }
+
     .cky-box-bottom-left,
     .cky-modal {
+        gap: var(--space-px-40) var(--space-10);
         grid-template-columns: repeat(1, 1fr);
+    }
+
+    body .cky-modal,
+    body .cky-modal.cky-modal-open {
+        height: auto;
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    body .cky-modal .cky-preference-center {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        max-height: calc(100svh - var(--section-pad-md) * 2);
+    }
+
+    body .cky-modal .cky-prefrence-btn-wrapper {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    body .cky-modal .cky-prefrence-btn-wrapper .cky-btn {
+        flex: 0 0 auto;
+        width: auto;
+        margin: 0;
+    }
+
+    body .cky-consent-container .cky-consent-bar {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    body .cky-consent-container :is(.cky-title, .cky-notice-des, .cky-notice-btn-wrapper) {
+        padding-inline: 0;
+    }
+
+    body .cky-consent-container .cky-notice-btn-wrapper {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    body .cky-consent-container .cky-notice-btn-wrapper .cky-btn {
+        flex: 0 0 auto;
+        margin: 0;
     }
 
     .section-container {
@@ -2127,8 +2527,8 @@ details {
         max-width: unset;
     }
 
-    .header-logo svg {
-        width: calc(var(--space-10) + var(--space-1) * 0.8);
+    .header-logo {
+        --logo-width: calc(var(--space-10) + var(--space-1) * 0.8);
     }
 
     .header__primary-nav {
