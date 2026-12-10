@@ -126,6 +126,13 @@ function placeholderCanvas(label, onLightBoard) {
     return canvas;
 }
 
+// width and height in cm of a logo at a given slider position; 1 fills the artwork area
+function artworkSize(image, scale) {
+    const aspect = image.width / image.height;
+    const width = Math.min(SIGN.artworkWidth, SIGN.artworkHeight * aspect) * scale;
+    return [width, width / aspect];
+}
+
 function createSignView(THREE, canvas, placeholderLabel) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -358,10 +365,8 @@ function createSignView(THREE, canvas, placeholderLabel) {
                 mesh.userData.source = source;
             }
 
-            const aspect = source.width / source.height;
             const scale = artwork[side] ? artwork.scale[side] : 0.7;
-            const artWidth = Math.min(SIGN.artworkWidth, SIGN.artworkHeight * aspect) * scale;
-            mesh.scale.set(artWidth, artWidth / aspect, 1);
+            mesh.scale.set(...artworkSize(source, scale), 1);
         });
         render();
     }
@@ -375,6 +380,30 @@ function createSignView(THREE, canvas, placeholderLabel) {
             drawArtwork();
         },
     };
+}
+
+// cuts away the see-through space around a logo, so its size in cm is the logo itself
+function trimTransparent(canvas) {
+    const { width, height } = canvas;
+    const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    let left = width, top = height, right = -1, bottom = -1;
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (data[(y * width + x) * 4 + 3] <= 8) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = y;
+        }
+    }
+    if (right < 0) return canvas; // nothing visible, leave it as it is
+
+    const trimmed = document.createElement('canvas');
+    trimmed.width = right - left + 1;
+    trimmed.height = bottom - top + 1;
+    trimmed.getContext('2d').drawImage(canvas, -left, -top);
+    return trimmed;
 }
 
 // draws an uploaded PNG, JPG or SVG onto a canvas the preview can use
@@ -406,7 +435,7 @@ async function readArtwork(file) {
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-        return canvas;
+        return trimTransparent(canvas);
     } finally {
         URL.revokeObjectURL(url);
     }
@@ -446,9 +475,7 @@ function initConfigurator(root) {
         uploads.back.hidden = !separate;
         const frontName = uploads.front.querySelector('.configurator__drop-side');
         frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;
-        Object.keys(uploads).forEach(side => {
-            slider(side).disabled = blank || !images[side];
-        });
+        Object.keys(uploads).forEach(side => showSize(side, blank ? null : images[side]));
 
         if (!view) return;
         view.setColor(config.colors[chosenIndex('colors')] || {});
@@ -460,6 +487,19 @@ function initConfigurator(root) {
             back: images[backFrom],
             scale: { front: slider('front').value / 100, back: slider(backFrom).value / 100 },
         });
+    }
+
+    // the printed size, next to the slider and sent along with the order
+    function showSize(side, image) {
+        const input = slider(side);
+        const label = uploads[side].querySelector('[data-size-label]');
+        const cm = image && artworkSize(image, input.value / 100).map(value => Math.max(1, Math.round(value)));
+        const text = cm ? cm[0] + ' × ' + cm[1] + ' cm' : label.dataset.empty;
+
+        input.disabled = !cm;
+        input.setAttribute('aria-valuetext', text);
+        label.textContent = text;
+        uploads[side].querySelector('[data-size-value]').value = cm ? cm.join('x') : '';
     }
 
     function showFile(side, name) {

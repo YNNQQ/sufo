@@ -57,9 +57,10 @@ $config = [
                             <span class="configurator__drop-hint h6"><?php echo esc_html(sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb)); ?></span>
                         </label>
                         <label class="configurator__size">
-                            <span class="h6"><?php echo esc_html(sufo_pll__('Logo size')); ?></span>
-                            <input type="range" name="sufo_artwork_scale_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" min="20" max="100" value="70" disabled>
+                            <span class="h6" data-size-label data-empty="<?php echo esc_attr(sufo_pll__('Logo size')); ?>"><?php echo esc_html(sufo_pll__('Logo size')); ?></span>
+                            <input type="range" min="20" max="100" value="70" aria-label="<?php echo esc_attr(sufo_pll__('Logo size')); ?>" disabled>
                         </label>
+                        <input type="hidden" name="sufo_artwork_size_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" data-size-value>
                         <button type="button" class="configurator__remove button" data-remove disabled><?php echo esc_html(sufo_pll__('Remove')); ?></button>
                     </div>
                     <?php endforeach; ?>

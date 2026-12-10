@@ -1798,8 +1798,11 @@ details {
     width: 100%;
 }
 
+/* fixed width, so the slider holds still while the numbers change */
 .configurator__size .h6 {
+    min-width: 11ch;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .configurator__size input[type="range"] {
@@ -2199,6 +2202,13 @@ details {
         top: auto;
         height: 56svh;
         min-height: var(--width-5);
+    }
+
+    /* two cards side by side are too narrow for the size next to its slider */
+    .configurator__size {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-1);
     }
 
     .section--gallery .wp-block-gallery {

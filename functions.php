@@ -1263,8 +1263,17 @@ function sufo_artwork_dir(): string {
     return $dir;
 }
 
-// $scales: [side => logo size in percent, as the customer set it in the preview]
-function sufo_save_artwork(int $order_id, array $files, array $scales): bool {
+// The preview sends a logo's size as "32x16" (cm, width by height). Returns it
+// ready to show, or '' if it is not a size that fits the artwork area of 45 x 60 cm.
+function sufo_artwork_size(string $value): string {
+    if (!preg_match('/^(\d{1,2})x(\d{1,2})$/', $value, $m)) return '';
+    [, $width, $height] = $m;
+
+    return $width >= 1 && $width <= 45 && $height >= 1 && $height <= 60 ? "$width × $height cm" : '';
+}
+
+// $sizes: [side => logo size as the customer set it in the preview]
+function sufo_save_artwork(int $order_id, array $files, array $sizes): bool {
     if (!$files) return true;
 
     $dir = sufo_artwork_dir();
@@ -1278,7 +1287,7 @@ function sufo_save_artwork(int $order_id, array $files, array $scales): bool {
         update_post_meta($order_id, '_sufo_order_artwork_' . $side, [
             'file'  => $stored,
             'name'  => $file['name'],
-            'scale' => $scales[$side],
+            'size'  => $sizes[$side],
         ]);
     }
 
@@ -1543,11 +1552,11 @@ function sufo_start_checkout() {
         wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
     }
 
-    $artwork_scales = [];
+    $artwork_sizes = [];
     foreach (array_keys($artwork) as $side) {
-        $artwork_scales[$side] = max(20, min(100, (int) ($_POST['sufo_artwork_scale_' . $side] ?? 70)));
+        $artwork_sizes[$side] = sufo_artwork_size((string) wp_unslash($_POST['sufo_artwork_size_' . $side] ?? ''));
     }
-    if (!sufo_save_artwork($order_id, $artwork, $artwork_scales)) {
+    if (!sufo_save_artwork($order_id, $artwork, $artwork_sizes)) {
         error_log('sufo checkout: could not save the artwork for order ' . $order_id);
         wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
     }
@@ -1915,13 +1924,13 @@ function sufo_render_order_details_meta_box(WP_Post $post): void {
         if (empty($artwork['file'])) continue;
 
         $rows[$label] = sprintf(
-            '<a href="%s">%s</a> · %s',
+            '<a href="%s">%s</a>%s',
             esc_url(wp_nonce_url(
                 admin_url('admin-post.php?action=sufo_download_artwork&order_id=' . $post->ID . '&side=' . $side),
                 'sufo_artwork_' . $post->ID
             )),
             esc_html($artwork['name']),
-            esc_html(sprintf(__('logo size %d%%'), (int) $artwork['scale']))
+            empty($artwork['size']) ? '' : ' · ' . esc_html($artwork['size'])
         );
     }
 
