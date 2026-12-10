@@ -1832,6 +1832,15 @@ details {
     color: #b42318;
 }
 
+/* the logo has too few pixels for the size it is set to */
+.configurator__upload.is-blurry .configurator__drop {
+    border-color: #b54708;
+}
+
+.configurator__upload.is-blurry .configurator__drop-hint {
+    color: #b54708;
+}
+
 .configurator__help {
     margin-top: auto;
     max-width: min(var(--width-5), 85%);

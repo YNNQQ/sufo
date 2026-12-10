@@ -27,6 +27,7 @@ $config = [
         'errorType'   => sufo_pll__('Please choose a PNG, JPG or SVG file.'),
         'errorSize'   => sprintf(sufo_pll__('That file is larger than %s MB.'), $max_mb),
         'errorRead'   => sufo_pll__('We could not read that file.'),
+        'blurry'      => sufo_pll__('Blurry if wider than %s cm'),
     ],
 ];
 ?>
@@ -54,7 +55,8 @@ $config = [
                             <input type="file" name="sufo_artwork_<?php echo esc_attr($side); ?>" form="sufo-checkout-form" accept=".png,.jpg,.jpeg,.svg">
                             <span class="configurator__drop-side h6" data-separate="<?php echo esc_attr(sufo_pll__($side_label)); ?>" data-shared="<?php echo esc_attr(sufo_pll__('Both sides')); ?>"><?php echo esc_html(sufo_pll__($side === 'front' ? 'Both sides' : $side_label)); ?></span>
                             <span class="configurator__drop-title" data-file-name data-empty="<?php echo esc_attr(sufo_pll__('Upload your logo')); ?>"><?php echo esc_html(sufo_pll__('Upload your logo')); ?></span>
-                            <span class="configurator__drop-hint h6"><?php echo esc_html(sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb)); ?></span>
+                            <?php $hint = sprintf(sufo_pll__('PNG, JPG or SVG, max %s MB'), $max_mb); ?>
+                            <span class="configurator__drop-hint h6" aria-live="polite" data-default="<?php echo esc_attr($hint); ?>"><?php echo esc_html($hint); ?></span>
                         </label>
                         <label class="configurator__size">
                             <span class="h6" data-size-label data-empty="<?php echo esc_attr(sufo_pll__('Logo size')); ?>"><?php echo esc_html(sufo_pll__('Logo size')); ?></span>

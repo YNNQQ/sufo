@@ -13,6 +13,7 @@ const SIGN = {
     artworkHeight: 60,
 };
 
+const MIN_DPI = 100;     // a logo printed with fewer pixels per inch than this looks soft
 const GRAIN_SIZE = 40;   // centimetres of board covered by one swatch photo
 const HINGE_X = [-18, 18];
 const FRONT_ANGLE = -0.35;
@@ -435,7 +436,10 @@ async function readArtwork(file) {
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-        return trimTransparent(canvas);
+        const artwork = trimTransparent(canvas);
+        // the logo's width in pixels in the file itself; an SVG is sharp at any size
+        artwork.sourceWidth = /\.svg$/i.test(file.name) ? Infinity : artwork.width / scale;
+        return artwork;
     } finally {
         URL.revokeObjectURL(url);
     }
@@ -500,6 +504,18 @@ function initConfigurator(root) {
         input.setAttribute('aria-valuetext', text);
         label.textContent = text;
         uploads[side].querySelector('[data-size-value]').value = cm ? cm.join('x') : '';
+        showSharpness(side, cm ? image : null, cm ? cm[0] : 0);
+    }
+
+    // swaps the file type hint for a warning when the logo would print blurry
+    function showSharpness(side, image, width) {
+        const hint = uploads[side].querySelector('.configurator__drop-hint');
+        const sharpUpTo = image ? Math.max(1, Math.floor(image.sourceWidth / MIN_DPI * 2.54)) : Infinity;
+        const blurry = width > sharpUpTo;
+        const text = blurry ? config.text.blurry.replace('%s', sharpUpTo) : hint.dataset.default;
+
+        uploads[side].classList.toggle('is-blurry', blurry);
+        if (hint.textContent !== text) hint.textContent = text; // announced only when it changes
     }
 
     function showFile(side, name) {

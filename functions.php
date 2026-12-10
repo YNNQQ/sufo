@@ -107,6 +107,7 @@ add_action('init', function () {
         'Configurator error: file type'  => 'Please choose a PNG, JPG or SVG file.',
         'Configurator error: file size'  => 'That file is larger than %s MB.',
         'Configurator error: unreadable' => 'We could not read that file.',
+        'Configurator blurry warning'    => 'Blurry if wider than %s cm',
         'Checkout error: artwork upload' => 'Your logo could not be uploaded. Please go back and try a PNG, JPG or SVG file of up to 10 MB.',
     ];
 
