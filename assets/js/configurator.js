@@ -21,6 +21,7 @@ const FRONT_ANGLE = -0.35;
 const BACK_ANGLE = Math.PI - 0.35;
 const START_ANGLE = -0.6;
 const PICTURE = { width: 800, height: 900, background: '#f7f6f4' }; // sent with the order
+const KEEP_FOR = 24 * 60 * 60 * 1000; // how long a design is kept for someone who left to pay
 
 function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -529,6 +530,28 @@ async function readArtwork(file) {
     }
 }
 
+// Designs are kept in the customer's own browser while they are at checkout, so
+// cancelling the payment doesn't lose them. IndexedDB, because it can hold the
+// logo files themselves.
+function openDesigns() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open('sufo-configurator', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('designs');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// does one thing to the kept designs, and resolves with what it returned
+async function withDesigns(database, mode, action) {
+    const transaction = (await database).transaction('designs', mode);
+    return new Promise((resolve, reject) => {
+        const request = action(transaction.objectStore('designs'));
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    });
+}
+
 function initConfigurator(root) {
     const bar = document.querySelector('.object-bar');
     if (!bar) return;
@@ -706,7 +729,52 @@ function initConfigurator(root) {
         });
     }
 
-    document.getElementById('sufo-checkout-form')?.addEventListener('submit', takePictures);
+    const form = document.getElementById('sufo-checkout-form');
+    const product = form?.elements.post_id.value;
+    // some private windows refuse storage; the order must work all the same
+    const database = openDesigns();
+    database.catch(() => {});
+
+    // everything they chose, kept as they head to checkout
+    function keepDesign() {
+        const design = { savedAt: Date.now(), options: {}, logos: {} };
+        bar.querySelectorAll('.object-bar__customise-group').forEach(group => {
+            design.options[group.dataset.fieldKey] = chosenIndex(group.dataset.fieldKey);
+        });
+        Object.entries(uploads).forEach(([side, upload]) => {
+            const file = upload.querySelector('input[type="file"]').files[0];
+            if (images[side] && file) design.logos[side] = { file, size: slider(side).value, offset: offsets[side] };
+        });
+        withDesigns(database, 'readwrite', store => store.put(design, product))
+            .catch(error => console.warn('sufo configurator:', error));
+    }
+
+    // puts it all back for someone who returns without having paid
+    async function restoreDesign() {
+        const design = await withDesigns(database, 'readonly', store => store.get(product));
+        if (!design || Date.now() - design.savedAt > KEEP_FOR) return;
+
+        for (const [side, logo] of Object.entries(design.logos)) {
+            const input = uploads[side].querySelector('input[type="file"]');
+            const transfer = new DataTransfer();
+            transfer.items.add(logo.file);
+            input.files = transfer.files;
+            slider(side).value = logo.size;
+            offsets[side] = logo.offset;
+            await useFile(side, input);
+        }
+        // after the logos, because adding one changes a blank finish by itself
+        Object.entries(design.options).forEach(([field, index]) => {
+            barGroup(field)?.querySelector('.choice-list__option[data-index="' + index + '"]')?.click();
+        });
+        // they can buy again without scrolling here, and the order still needs its picture
+        if (Object.keys(design.logos).length) loadView();
+    }
+
+    form?.addEventListener('submit', () => {
+        takePictures();
+        keepDesign();
+    });
 
     root.addEventListener('click', event => {
         const option = event.target.closest('[data-config-field]');
@@ -751,8 +819,15 @@ function initConfigurator(root) {
     sync();
 
     // three.js is only fetched once the section is nearly on screen
-    const observer = new IntersectionObserver(async entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return;
+    const observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) loadView();
+    }, { rootMargin: '600px' });
+    observer.observe(root);
+
+    let viewRequested = false;
+    async function loadView() {
+        if (viewRequested) return;
+        viewRequested = true;
         observer.disconnect();
         try {
             const THREE = await import('./vendor/three.module.min.js');
@@ -764,8 +839,16 @@ function initConfigurator(root) {
             console.error('sufo configurator:', error);
             root.classList.add('is-unsupported');
         }
-    }, { rootMargin: '600px' });
-    observer.observe(root);
+    }
+
+    // after paying the design is done with; coming back any other way from
+    // checkout (its back link, or the browser's) brings it back
+    const checkout = new URLSearchParams(location.search).get('checkout');
+    if (checkout === 'success') {
+        withDesigns(database, 'readwrite', store => store.delete(product)).catch(() => {});
+    } else if (checkout === 'cancelled' || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+        restoreDesign().catch(error => console.warn('sufo configurator:', error));
+    }
 }
 
 const configurator = document.querySelector('[data-configurator]');

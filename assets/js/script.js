@@ -1053,7 +1053,9 @@ document.addEventListener('DOMContentLoaded', () => {
         var backdrop = document.querySelector('[data-menu-backdrop]');
         if (backdrop) backdrop.classList.add('is-visible');
 
-        function dismiss() {
+        function dismiss(event) {
+            // only a real click: restoring a design clicks options by itself
+            if (!event.isTrusted) return;
             notice.hidden = true;
             if (backdrop) backdrop.classList.remove('is-visible');
             document.removeEventListener('click', dismiss);
