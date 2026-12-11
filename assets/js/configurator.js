@@ -10,8 +10,8 @@ const SIGN = {
     boardHeight: 78,
     boardThickness: 1.9,
     footprint: 48,       // front to back when open
-    artworkWidth: 45,    // largest artwork area per side
-    artworkHeight: 60,
+    artworkWidth: 51,    // largest artwork area per side: 2 cm in from every edge
+    artworkHeight: 74,
 };
 
 const MIN_DPI = 100;     // a logo printed with fewer pixels per inch than this looks soft
@@ -677,6 +677,7 @@ function initConfigurator(root) {
     const canvas = root.querySelector('.configurator__canvas');
     const errorMessage = root.querySelector('.configurator__error');
     const sidesGroup = root.querySelector('[data-config-group="sides"]');
+    const logoGroup = root.querySelector('.configurator__group--logo');
     const uploads = {
         front: root.querySelector('[data-upload="front"]'),
         back: root.querySelector('[data-upload="back"]'),
@@ -721,6 +722,7 @@ function initConfigurator(root) {
         });
         // dimmed rather than hidden, so the section keeps its height
         sidesGroup?.querySelectorAll('button').forEach(button => { button.disabled = blank; });
+        logoGroup.hidden = blank; // a logo is only asked for with a finish that takes one
         uploads.back.hidden = !separate;
         const frontName = uploads.front.querySelector('.configurator__drop-side');
         frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;

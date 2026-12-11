@@ -47,7 +47,8 @@ $config = [
             </div>
             <?php endforeach; ?>
 
-            <div class="configurator__group configurator__group--logo">
+            <?php // only for a finish that takes artwork (Vinyl, not Blank); the script keeps this up to date ?>
+            <div class="configurator__group configurator__group--logo"<?php echo !empty($options['finishes'][0]['hide_sides']) ? ' hidden' : ''; ?>>
                 <span class="configurator__label h5"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
 
                 <div class="configurator__uploads">

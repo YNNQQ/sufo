@@ -1293,20 +1293,20 @@ function sufo_artwork_dir(): string {
 }
 
 // The preview sends a logo's size as "32x16" (cm, width by height). Returns it
-// ready to show, or '' if it is not a size that fits the artwork area of 45 x 60 cm.
+// ready to show, or '' if it is not a size that fits the artwork area of 51 x 74 cm.
 function sufo_artwork_size(string $value): string {
     if (!preg_match('/^(\d{1,2})x(\d{1,2})$/', $value, $m)) return '';
     [, $width, $height] = $m;
 
-    return $width >= 1 && $width <= 45 && $height >= 1 && $height <= 60 ? "$width × $height cm" : '';
+    return $width >= 1 && $width <= 51 && $height >= 1 && $height <= 74 ? "$width × $height cm" : '';
 }
 
 // Where the logo sits: whole cm from the top or left edge of the board to the logo.
-// The 45 x 60 cm artwork area is centred on the 55 x 78 cm board, so a logo starts at
-// least 9 cm down and 5 cm in. Returns '' for anything outside the area.
+// The 51 x 74 cm artwork area is centred on the 55 x 78 cm board, so a logo stays at
+// least 2 cm from every edge. Returns '' for anything outside the area.
 function sufo_artwork_distance(string $value, string $edge): string {
     if (!preg_match('/^\d{1,2}$/', $value)) return '';
-    [$min, $max] = $edge === 'top' ? [9, 69] : [5, 50];
+    [$min, $max] = $edge === 'top' ? [2, 76] : [2, 53];
 
     return $value >= $min && $value <= $max ? "$value cm from $edge" : '';
 }
