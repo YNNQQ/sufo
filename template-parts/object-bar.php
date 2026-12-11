@@ -12,13 +12,52 @@ $price     = sufo_get_price($post_id);
 
 $field_labels = sufo_object_field_labels();
 
-$chevron = file_get_contents(get_template_directory() . '/assets/svg/chevron.svg');
+// without the 3D section there is nothing to configure first, so the bar sells straight away
+$has_configurator = str_contains($post->post_content, 'section--configurator');
 
 $modal = get_posts(['post_type' => 'sufo_modal', 'post_status' => 'publish', 'numberposts' => 1])[0] ?? null;
 
 $language_links = sufo_language_links();
 ?>
 <?php echo sufo_product_schema_json_ld($post_id); ?>
+<?php // starts as name + Configure; "is-configured" (set once they choose something) adds the rest ?>
+<div class="island object-bar scheme-glass<?php echo $has_configurator ? '' : ' is-configured'; ?>" data-object-bar data-base-price="<?php echo esc_attr($price); ?>">
+    <?php // the configurator draws a small copy of the sign in here ?>
+    <button type="button" class="object-bar__sign" data-edit-design aria-label="<?php echo esc_attr(sufo_pll__('Configure your sign')); ?>" title="<?php echo esc_attr(sufo_pll__('Configure your sign')); ?>"></button>
+
+    <span class="object-bar__name label"><?php echo esc_html($post->post_title); ?></span>
+
+    <?php // dark while it is the thing to do next; the script quietens it once Buy takes over ?>
+    <button type="button" class="object-bar__edit button<?php echo $has_configurator ? ' btn--highlight' : ''; ?>" data-edit-design>
+        <span class="object-bar__when-new"><?php echo esc_html(sufo_pll__('Configure')); ?></span>
+        <span class="object-bar__when-configured"><?php echo esc_html(sufo_pll__('Edit')); ?></span>
+    </button>
+
+    <?php // never shown: holds what was chosen. The configurator's buttons click these, and the price follows ?>
+    <div class="object-bar__options" hidden>
+        <?php
+        echo sufo_render_customise_group($field_labels['colors'], $colors, true, 'colors');
+        echo sufo_render_customise_group($field_labels['finishes'], $finishes, false, 'finishes');
+        echo sufo_render_customise_group($field_labels['sides'], $sides, false, 'sides', !empty($finishes[0]['hide_sides']));
+        echo sufo_render_customise_group($field_labels['delivery'], $delivery, false, 'delivery');
+        ?>
+    </div>
+
+    <?php // multipart + id: the configurator's logo upload lives elsewhere on the page and joins this form ?>
+    <form class="object-bar__checkout" id="sufo-checkout-form" method="post" enctype="multipart/form-data" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-checkout-form>
+        <input type="hidden" name="action" value="sufo_checkout">
+        <input type="hidden" name="post_id" value="<?php echo esc_attr($post_id); ?>">
+        <?php wp_nonce_field('sufo_checkout_' . $post_id, 'sufo_checkout_nonce'); ?>
+        <?php if (function_exists('pll_current_language')): ?>
+        <input type="hidden" name="sufo_lang" value="<?php echo esc_attr(pll_current_language()); ?>">
+        <?php endif; ?>
+        <?php foreach (array_keys($options) as $option_key): ?>
+        <input type="hidden" name="options[<?php echo esc_attr($option_key); ?>]" value="0" data-checkout-option="<?php echo esc_attr($option_key); ?>">
+        <?php endforeach; ?>
+        <?php echo sufo_render_buy_button($post_id, 'object-bar__price'); ?>
+    </form>
+</div>
+
 <nav class="bottom-nav">
 
     <?php if (count($language_links) > 1): ?>
@@ -26,42 +65,6 @@ $language_links = sufo_language_links();
         <ul class="nav-menu"><?php echo sufo_language_menu_items($language_links); ?></ul>
     </div>
     <?php endif; ?>
-
-    <div class="island object-bar scheme-glass" data-object-bar data-base-price="<?php echo esc_attr($price); ?>">
-        <span class="object-bar__name label"><?php echo esc_html($post->post_title); ?></span>
-
-        <div class="menu menu--popover" data-menu="customise">
-            <button type="button" class="menu__toggle button--icon button" aria-expanded="false" aria-haspopup="dialog">
-                <span class="icon"><?php echo $chevron; ?></span>
-                <span class="menu__label"><?php echo esc_html(sufo_pll__('Configure')); ?></span>
-            </button>
-            <div class="island menu__panel" hidden>
-                    <?php
-                    echo sufo_render_customise_group($field_labels['colors'], $colors, true, 'colors');
-                    echo sufo_render_customise_group($field_labels['finishes'], $finishes, false, 'finishes');
-                    echo sufo_render_customise_group($field_labels['sides'], $sides, false, 'sides', !empty($finishes[0]['hide_sides']));
-                    echo sufo_render_customise_group($field_labels['delivery'], $delivery, false, 'delivery');
-                    ?>
-            </div>
-        </div>
-
-        <form class="object-bar__checkout" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-checkout-form>
-            <input type="hidden" name="action" value="sufo_checkout">
-            <input type="hidden" name="post_id" value="<?php echo esc_attr($post_id); ?>">
-            <?php wp_nonce_field('sufo_checkout_' . $post_id, 'sufo_checkout_nonce'); ?>
-            <?php if (function_exists('pll_current_language')): ?>
-            <input type="hidden" name="sufo_lang" value="<?php echo esc_attr(pll_current_language()); ?>">
-            <?php endif; ?>
-            <?php foreach (array_keys($options) as $option_key): ?>
-            <input type="hidden" name="options[<?php echo esc_attr($option_key); ?>]" value="0" data-checkout-option="<?php echo esc_attr($option_key); ?>">
-            <?php endforeach; ?>
-            <?php if (sufo_is_available($post_id)): ?>
-            <button type="submit" class="object-bar__price button btn--highlight"><span><?php echo esc_html(sufo_pll__('Buy for')); ?></span> <span data-price-value>€<?php echo esc_html(sufo_format_price($price)); ?></span> <span class="object-bar__vat icon"><?php echo esc_html(sufo_pll__('excl. VAT')); ?></span></button>
-            <?php else: ?>
-            <button type="button" class="object-bar__price button btn--highlight" disabled><?php echo esc_html(sufo_pll__('Unavailable')); ?></button>
-            <?php endif; ?>
-        </form>
-    </div>
 
     <div class="bottom-nav__menu island nav-highlight menu--popover scheme-glass" data-menu="navigation">
 

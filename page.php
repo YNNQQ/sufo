@@ -21,8 +21,5 @@
 <?php // outside <main>, which is its own stacking context — the notice must sit above the backdrop ?>
 <?php echo sufo_checkout_notice(); ?>
 
-<?php if (is_front_page() && !empty($object)): ?>
-    <?php get_template_part('template-parts/object-bar', null, ['post_id' => $object->ID]); ?>
-<?php endif; ?>
-
-<?php get_footer(); ?>
+<?php // the footer places the Buy bar, below the tagline it comes to rest beside ?>
+<?php get_footer(null, ['object_id' => is_front_page() && !empty($object) ? $object->ID : 0]); ?>

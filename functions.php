@@ -68,9 +68,11 @@ add_action('init', function () {
         'Footer contact column'         => 'Contact',
         'Footer Ask AI column'          => 'Ask AI',
         'Footer newsletter column'      => 'Newsletter',
+        'Footer cookie settings link'   => 'Cookie settings',
         'Newsletter signup blurb'       => 'Sign up and get the latest news and insights.',
         'Newsletter consent text'       => 'By completing and sending this form you accept our privacy statement.',
         'Configure toggle label'        => 'Configure',
+        'Buy bar edit button'           => 'Edit',
         'Language switcher label'       => 'Languages',
         'Buy button prefix'             => 'Buy for',
         'Buy button unavailable label'  => 'Unavailable',
@@ -92,6 +94,30 @@ add_action('init', function () {
         'Checkout notice: cancelled text'      => 'Nothing has been charged.',
         'Stripe VAT note'                => 'Incl. %1$s%% VAT (€%2$s excl. VAT)',
         'Stripe submit message'          => 'Total €%1$s includes %2$s%% Belgian VAT.',
+        'Configurator logo label'        => 'Your logo',
+        'Configurator upload prompt'     => 'Upload your logo',
+        'Configurator upload hint'       => 'PNG, JPG or SVG, max %s MB',
+        'Configurator front side'        => 'Front',
+        'Configurator back side'         => 'Back',
+        'Configurator both sides'        => 'Both sides',
+        'Configurator remove file'       => 'Remove',
+        'Configurator logo size'         => 'Logo size',
+        'Configurator rotate hint'       => 'Drag to rotate',
+        'Configurator design view'       => 'Design',
+        'Configurator specs view'        => 'Specs',
+        'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
+        'Configurator move hint'         => 'Drag your logo to move it',
+        'Configurator help question'     => 'Need help?',
+        'Configurator corner sign'       => 'Configure your sign',
+        'Configurator remove white'      => 'Remove white background',
+        'Configurator no 3D'             => 'The 3D preview is not available in this browser.',
+        'Configurator preview note'      => 'Preview for illustration. We send you a proof before production.',
+        'Configurator error: file type'  => 'Please choose a PNG, JPG or SVG file.',
+        'Configurator error: file size'  => 'That file is larger than %s MB.',
+        'Configurator error: unreadable' => 'We could not read that file.',
+        'Configurator blurry warning'    => 'Warning: this may print blurry. Make it smaller or upload a sharper image.',
+        'Configurator blurry, tiny file' => 'Warning: this may print blurry. Upload a sharper image.',
+        'Checkout error: artwork upload' => 'Your logo could not be uploaded. Please go back and try a PNG, JPG or SVG file of up to 10 MB.',
     ];
 
     foreach ($strings as $name => $string) {
@@ -194,11 +220,19 @@ function sufo_meta_box_css(): string {
 // Enqueue styles and scripts
 function enqueue_assets()
 {
+    // Colours, loaded with their own version number so a change isn't held back by the browser cache
+    wp_enqueue_style(
+        'sufo-colors',
+        get_template_directory_uri() . '/assets/css/colors.css',
+        [],
+        filemtime(get_template_directory() . '/assets/css/colors.css')
+    );
+
     // Theme stylesheet
     wp_enqueue_style(
         'sufo-style',
         get_stylesheet_uri(),
-        [],
+        ['sufo-colors'],
         filemtime(get_stylesheet_directory() . '/style.css')
     );
 
@@ -375,6 +409,7 @@ function sufo_object_meta_boxes(): array {
         'color'    => ['label' => 'Color', 'nonce_action' => 'sufo_color_fields', 'nonce_name' => 'sufo_color_nonce', 'render' => 'sufo_render_color_fields'],
         'finish'   => ['label' => 'Finish',   'nonce_action' => 'sufo_finish_fields',   'nonce_name' => 'sufo_finish_nonce',   'render' => 'sufo_render_finish_fields'],
         'delivery' => ['label' => 'Delivery', 'nonce_action' => 'sufo_delivery_fields', 'nonce_name' => 'sufo_delivery_nonce', 'render' => 'sufo_render_delivery_fields'],
+        'specs'    => ['label' => 'Specs',    'nonce_action' => 'sufo_specs_fields',    'nonce_name' => 'sufo_specs_nonce',    'render' => 'sufo_render_specs_fields'],
     ];
 }
 
@@ -424,6 +459,30 @@ function sufo_render_finish_fields($post) {
 function sufo_render_delivery_fields($post) {
     wp_nonce_field('sufo_delivery_fields', 'sufo_delivery_nonce');
     sufo_render_box_fields($post, 'delivery');
+}
+
+// a label and a value per row, listed in the configurator's Specs view
+function sufo_render_specs_fields($post) {
+    wp_nonce_field('sufo_specs_fields', 'sufo_specs_nonce');
+    $rows = sufo_get_specs($post->ID) ?: [[]];
+
+    echo '<div class="sufo-meta-box"><div class="sufo-field">';
+    echo '<div class="sufo-repeater" data-repeater="sufo_specs">';
+    foreach ($rows as $index => $row) {
+        echo sufo_spec_row($row, 'row-' . $index);
+    }
+    echo '<template class="sufo-repeater-template">' . sufo_spec_row([], '__index__') . '</template>';
+    echo '</div>';
+    echo '<button type="button" class="sufo-add-row" data-target="sufo_specs">+ Add item</button></div></div>';
+}
+
+function sufo_spec_row(array $row, string $index): string {
+    $prefix = 'sufo_specs[' . esc_attr($index) . ']';
+
+    return '<div class="sufo-repeater-row">'
+        . '<input type="text" name="' . $prefix . '[label]" value="' . esc_attr($row['label'] ?? '') . '" placeholder="Label, e.g. Weight">'
+        . '<input type="text" name="' . $prefix . '[value]" value="' . esc_attr($row['value'] ?? '') . '" placeholder="Value, e.g. 12.5 kg">'
+        . '<button type="button" class="sufo-remove-row">&times;</button></div>';
 }
 
 // colors / finishes: title + subtitle + optional color/image(s) repeater
@@ -503,6 +562,16 @@ add_action('save_post_sufo_object', function ($post_id) {
         if (isset($_POST[$config['nonce_name']]) && wp_verify_nonce($_POST[$config['nonce_name']], $config['nonce_action'])) {
             $verified_boxes[] = $box;
         }
+    }
+
+    if (in_array('specs', $verified_boxes, true)) {
+        $specs = [];
+        foreach (($_POST['sufo_specs'] ?? []) as $row) {
+            $label = sanitize_text_field($row['label'] ?? '');
+            $value = sanitize_text_field($row['value'] ?? '');
+            if ($label !== '' || $value !== '') $specs[] = ['label' => $label, 'value' => $value];
+        }
+        update_post_meta($post_id, 'sufo_specs', $specs);
     }
 
     foreach (sufo_object_fields() as $field) {
@@ -587,6 +656,21 @@ function sufo_inject_icons(string $html): string {
 // covers block content (buttons, etc) and wp_nav_menu() items (menu-item CSS classes)
 add_filter('render_block', 'sufo_inject_icons');
 add_filter('wp_nav_menu_items', 'sufo_inject_icons');
+
+// "Cookie settings" in the footer reopens the cookie banner (CookieYes), whose
+// own floating button is hidden. Sits before the © line when that ends the menu.
+add_filter('wp_nav_menu_items', function ($items, $args) {
+    if (($args->theme_location ?? '') !== 'footer') return $items;
+
+    $link = '<li class="menu-item"><a href="#" class="cky-banner-element">' . esc_html(sufo_pll__('Cookie settings')) . '</a></li>';
+    $last = strrpos($items, '<li');
+
+    if ($last !== false && strpos(substr($items, $last), '©') !== false) {
+        return substr_replace($items, $link, $last, 0);
+    }
+
+    return $items . $link;
+}, 10, 2);
 
 
 // ============================================================
@@ -744,6 +828,11 @@ function sufo_get_object_options(int $post_id): array {
         }
     }
     return $options;
+}
+
+function sufo_get_specs(int $post_id): array {
+    $specs = get_post_meta($post_id, 'sufo_specs', true);
+    return is_array($specs) ? $specs : [];
 }
 
 function sufo_get_price(int $post_id): float {
@@ -963,6 +1052,20 @@ function sufo_inject_faq_icons(string $section_html): string {
     return str_replace('</summary>', $icon . '</summary>', $section_html);
 }
 
+// section--dropdown: the .details class and the plus icon, same markup as on the SUFFIX site
+function sufo_inject_dropdowns(string $section_html): string {
+    if (!str_contains($section_html, 'section--dropdown') || str_contains($section_html, 'section--faq')) {
+        return $section_html;
+    }
+
+    $tags = new WP_HTML_Tag_Processor($section_html);
+    while ($tags->next_tag('details')) {
+        $tags->add_class('details');
+    }
+
+    return str_replace('</summary>', sufo_render_icon('plus') . '</summary>', $tags->get_updated_html());
+}
+
 // swatch markup for one choice — color if set, image if set (image wins), else nothing
 function sufo_choice_swatch(array $item): string {
     $image_id  = !empty($item['image_id']) ? (int) $item['image_id'] : 0;
@@ -978,6 +1081,26 @@ function sufo_choice_swatch(array $item): string {
     }
 
     return '';
+}
+
+// The Buy button, in the Buy bar and under the configurator. It submits the Buy bar's
+// form from wherever it is, and script.js keeps its price up to date.
+function sufo_render_buy_button(int $post_id, string $class): string {
+    if (!sufo_is_available($post_id)) {
+        return sprintf(
+            '<button type="button" class="%s buy-button button btn--highlight" disabled>%s</button>',
+            esc_attr($class),
+            esc_html(sufo_pll__('Unavailable'))
+        );
+    }
+
+    return sprintf(
+        '<button type="submit" form="sufo-checkout-form" class="%s buy-button button btn--highlight"><span class="buy-button__label">%s</span> <span data-price-value>€%s</span> <span class="vat-pill">%s</span></button>',
+        esc_attr($class),
+        esc_html(sufo_pll__('Buy for')),
+        esc_html(sufo_format_price(sufo_get_price($post_id))),
+        esc_html(sufo_pll__('excl. VAT'))
+    );
 }
 
 function sufo_render_choice_options(array $items, bool $show_swatch): string {
@@ -1049,6 +1172,11 @@ function render_sections($content, $post_id = null) {
             }
         }
 
+        $configurator_cards = '';
+        if (str_contains($className, 'section--configurator')) {
+            [$block, $configurator_cards] = sufo_take_configurator_cards($block);
+        }
+
         $block_html = render_block($block);
 
         if ($is_section) {
@@ -1081,6 +1209,10 @@ function render_sections($content, $post_id = null) {
             $section_classes = 'section ' . implode(' ', $section_classes_array);
             $container_classes = trim('section-container ' . implode(' ', $scheme_classes_array));
 
+            if (in_array('section--configurator', $section_classes_array, true)) {
+                $block_html = sufo_render_configurator($block_html, $configurator_cards, (int) $post_id);
+            }
+
             $section_html  = '<section class="' . esc_attr($section_classes) . '">';
             $section_html .= '<div class="' . esc_attr($container_classes) . '">';
             $section_html .= $block_html;
@@ -1090,6 +1222,7 @@ function render_sections($content, $post_id = null) {
             $section_html = sufo_inject_color_pickers($section_html, $post_id);
             $section_html = sufo_inject_faq_schema($section_html);
             $section_html = sufo_inject_faq_icons($section_html);
+            $section_html = sufo_inject_dropdowns($section_html);
 
             if (preg_match('/<div class="section-container">\s*<\/div>/', $section_html)) {
                 continue;
@@ -1107,6 +1240,238 @@ function render_sections($content, $post_id = null) {
 
     return $output;
 }
+
+// ============================================================
+// 8. SIGN CONFIGURATOR
+// ============================================================
+
+// A card inside the configurator block (the artwork help call-to-action) belongs
+// under the controls, not up with the heading. Returns [block without cards, cards' HTML].
+function sufo_take_configurator_cards(array $block): array {
+    $children = $block['innerBlocks'] ?? [];
+    $kept     = [];
+    $content  = [];
+    $cards    = '';
+
+    // innerContent holds the block's own HTML, with a null where each child goes
+    foreach ($block['innerContent'] ?? [] as $chunk) {
+        if ($chunk !== null) {
+            $content[] = $chunk;
+            continue;
+        }
+
+        $child = array_shift($children);
+        if (in_array('card', explode(' ', $child['attrs']['className'] ?? ''), true)) {
+            $cards .= render_block($child);
+        } else {
+            $kept[]    = $child;
+            $content[] = null;
+        }
+    }
+
+    $block['innerBlocks']  = $kept;
+    $block['innerContent'] = $content;
+
+    return [$block, $cards];
+}
+
+// 3D preview plus controls, wrapped around the block's own content
+function sufo_render_configurator(string $intro_html, string $cards_html, int $post_id): string {
+    $script = '/assets/js/configurator.js';
+    wp_enqueue_script_module(
+        'sufo-configurator',
+        get_template_directory_uri() . $script,
+        [],
+        (string) filemtime(get_template_directory() . $script)
+    );
+
+    ob_start();
+    get_template_part('template-parts/configurator', null, ['post_id' => $post_id, 'intro' => $intro_html, 'cards' => $cards_html]);
+    return ob_get_clean();
+}
+
+// mirrors the object bar's options; assets/js/configurator.js keeps the two in step
+function sufo_render_configurator_options(string $key, array $items): string {
+    $html = '';
+    foreach (array_values($items) as $index => $item) {
+        $price = (float) ($item['price'] ?? 0);
+
+        $html .= sprintf(
+            '<button type="button" class="configurator__option button" data-config-field="%s" data-config-index="%d" aria-pressed="%s">%s<span>%s</span>%s</button>',
+            esc_attr($key),
+            $index,
+            $index === 0 ? 'true' : 'false',
+            $key === 'colors' ? sufo_choice_swatch($item) : '',
+            esc_html($item['title'] ?? ''),
+            $price != 0 ? '<span class="configurator__price">' . ($price > 0 ? '+' : '-') . '€' . esc_html(sufo_format_price(abs($price))) . '</span>' : ''
+        );
+    }
+    return $html;
+}
+
+function sufo_artwork_max_bytes(): int {
+    return (int) apply_filters('sufo_artwork_max_bytes', 10 * MB_IN_BYTES);
+}
+
+// the file's extension, but only if its contents match it — otherwise ''
+function sufo_artwork_type(string $path, string $name): string {
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    if ($ext === 'jpeg') $ext = 'jpg';
+
+    if ($ext === 'png' || $ext === 'jpg') {
+        $info = @getimagesize($path);
+        return $info && $info[2] === ($ext === 'png' ? IMAGETYPE_PNG : IMAGETYPE_JPEG) ? $ext : '';
+    }
+
+    if ($ext === 'svg') {
+        return stripos((string) file_get_contents($path), '<svg') !== false ? 'svg' : '';
+    }
+
+    return '';
+}
+
+// checks the files posted with checkout for the given sides; [side => file] or WP_Error
+function sufo_validate_artwork(array $sides) {
+    $files = [];
+
+    foreach ($sides as $side) {
+        $file  = $_FILES['sufo_artwork_' . $side] ?? null;
+        $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($error === UPLOAD_ERR_NO_FILE) continue; // artwork can still follow by email
+
+        if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']) || $file['size'] > sufo_artwork_max_bytes()) {
+            return new WP_Error('sufo_artwork', "Upload failed for the $side artwork.");
+        }
+
+        $ext = sufo_artwork_type($file['tmp_name'], $file['name']);
+        if (!$ext) {
+            return new WP_Error('sufo_artwork', "Unsupported file for the $side artwork.");
+        }
+
+        $files[$side] = [
+            'tmp'  => $file['tmp_name'],
+            'name' => sanitize_file_name(wp_unslash($file['name'])),
+            'ext'  => $ext,
+        ];
+    }
+
+    return $files;
+}
+
+// Customer files stay out of the media library, in a folder the web server is told
+// not to serve. Admins download them from the order screen.
+function sufo_artwork_dir(): string {
+    $dir = wp_upload_dir()['basedir'] . '/sufo-artwork';
+
+    if (wp_mkdir_p($dir) && !file_exists($dir . '/.htaccess')) {
+        file_put_contents($dir . '/.htaccess', "Require all denied\n");
+        file_put_contents($dir . '/index.php', "<?php // Silence is golden.\n");
+    }
+
+    return $dir;
+}
+
+// The preview sends a logo's size as "32x16" (cm, width by height). Returns it
+// ready to show, or '' if it is not a size that fits the artwork area of 51 x 74 cm.
+function sufo_artwork_size(string $value): string {
+    if (!preg_match('/^(\d{1,2})x(\d{1,2})$/', $value, $m)) return '';
+    [, $width, $height] = $m;
+
+    return $width >= 1 && $width <= 51 && $height >= 1 && $height <= 74 ? "$width × $height cm" : '';
+}
+
+// Where the logo sits: whole cm from the top or left edge of the board to the logo.
+// The 51 x 74 cm artwork area is centred on the 55 x 78 cm board, so a logo stays at
+// least 2 cm from every edge. Returns '' for anything outside the area.
+function sufo_artwork_distance(string $value, string $edge): string {
+    if (!preg_match('/^\d{1,2}$/', $value)) return '';
+    [$min, $max] = $edge === 'top' ? [2, 76] : [2, 53];
+
+    return $value >= $min && $value <= $max ? "$value cm from $edge" : '';
+}
+
+// The picture of the preview arrives as a JPEG data URL. Returns the image, or ''
+// for anything else; a missing or broken picture never holds up an order.
+function sufo_preview_image(string $value): string {
+    $prefix = 'data:image/jpeg;base64,';
+    if (!str_starts_with($value, $prefix) || strlen($value) > 2 * MB_IN_BYTES) return '';
+
+    $image = (string) base64_decode(substr($value, strlen($prefix)), true);
+    $info  = $image === '' ? false : @getimagesizefromstring($image);
+
+    return $info && $info[2] === IMAGETYPE_JPEG ? $image : '';
+}
+
+// $layout: [side => ['size', 'top', 'left', 'background', 'preview'] as the customer left it in the preview]
+function sufo_save_artwork(int $order_id, array $files, array $layout): bool {
+    if (!$files) return true;
+
+    $dir = sufo_artwork_dir();
+
+    foreach ($files as $side => $file) {
+        // unguessable name with a neutral extension, so nothing stored here can run
+        // or render in a browser even on a server that ignores .htaccess
+        $stored = $order_id . '-' . $side . '-' . wp_generate_password(24, false) . '.bin';
+        if (!move_uploaded_file($file['tmp'], $dir . '/' . $stored)) return false;
+
+        $preview = '';
+        if ($layout[$side]['preview'] !== '') {
+            $preview = $order_id . '-' . $side . '-preview-' . wp_generate_password(24, false) . '.bin';
+            if (file_put_contents($dir . '/' . $preview, $layout[$side]['preview']) === false) $preview = '';
+        }
+
+        update_post_meta($order_id, '_sufo_order_artwork_' . $side, [
+            'file'  => $stored,
+            'name'  => $file['name'],
+            'size'  => $layout[$side]['size'],
+            'top'   => $layout[$side]['top'],
+            'left'  => $layout[$side]['left'],
+            'background' => $layout[$side]['background'],
+            'preview' => $preview,
+        ]);
+    }
+
+    return true;
+}
+
+add_action('admin_post_sufo_download_artwork', function (): void {
+    $order_id = isset($_GET['order_id']) ? (int) $_GET['order_id'] : 0;
+    $side     = ($_GET['side'] ?? '') === 'back' ? 'back' : 'front';
+
+    if (!$order_id || get_post_type($order_id) !== 'sufo_order' || !current_user_can('edit_post', $order_id)) {
+        wp_die(__('You are not allowed to do this.'));
+    }
+    check_admin_referer('sufo_artwork_' . $order_id);
+
+    $preview = !empty($_GET['preview']); // the picture of the preview rather than the artwork
+    $artwork = get_post_meta($order_id, '_sufo_order_artwork_' . $side, true);
+    $stored  = $artwork[$preview ? 'preview' : 'file'] ?? '';
+    $path    = $stored ? sufo_artwork_dir() . '/' . basename($stored) : '';
+    if (!$path || !is_file($path)) wp_die(__('File not found.'), '', ['response' => 404]);
+
+    $name = $preview ? 'preview.jpg' : sanitize_file_name($artwork['name']);
+
+    nocache_headers();
+    header('Content-Type: ' . ($preview ? 'image/jpeg' : 'application/octet-stream'));
+    header('Content-Disposition: attachment; filename="' . $order_id . '-' . $side . '-' . $name . '"');
+    header('Content-Length: ' . filesize($path));
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
+    exit;
+});
+
+// deleting an order for good takes its artwork with it
+add_action('before_delete_post', function (int $post_id): void {
+    if (get_post_type($post_id) !== 'sufo_order') return;
+
+    foreach (['front', 'back'] as $side) {
+        $artwork = get_post_meta($post_id, '_sufo_order_artwork_' . $side, true);
+        foreach (['file', 'preview'] as $key) {
+            if (!empty($artwork[$key])) wp_delete_file(sufo_artwork_dir() . '/' . basename($artwork[$key]));
+        }
+    }
+});
+
 
 // ============================================================
 // 9. STRIPE CHECKOUT
@@ -1151,7 +1516,13 @@ function sufo_resolve_selection(int $post_id, array $submitted): array {
         ];
     }
 
-    return ['total' => $total, 'selected' => $selected, 'needs_shipping' => $needs_shipping];
+    // which artwork files checkout should accept: none for a blank finish, and a
+    // back side only when it differs from the front
+    $sides_index = (int) ($submitted['sides'] ?? 0);
+    $separate    = $sides_index > 0 && isset($options['sides'][$sides_index]);
+    $artwork     = $hide_sides ? [] : ($separate ? ['front', 'back'] : ['front']);
+
+    return ['total' => $total, 'selected' => $selected, 'needs_shipping' => $needs_shipping, 'artwork_sides' => $artwork];
 }
 
 // Fast-path sync when Stripe sends the customer back. The signed webhook below is
@@ -1230,6 +1601,13 @@ function sufo_start_checkout() {
     // misconfigured (no base price), not that checkout itself failed
     if ($resolved['total'] < 0.5) {
         wp_die(sufo_pll__('This product cannot be purchased online. Please contact us to order.'), '', ['response' => 409, 'back_link' => true]);
+    }
+
+    // a chosen file has to arrive intact, so reject a bad one before the customer pays
+    $artwork = sufo_validate_artwork($resolved['artwork_sides']);
+    if (is_wp_error($artwork)) {
+        error_log('sufo checkout: ' . $artwork->get_error_message());
+        wp_die(sufo_pll__('Your logo could not be uploaded. Please go back and try a PNG, JPG or SVG file of up to 10 MB.'), '', ['response' => 400, 'back_link' => true]);
     }
 
     // "Color: Black, Finish: Vinyl" — shown as the Stripe line-item description
@@ -1317,6 +1695,22 @@ function sufo_start_checkout() {
     // never send the customer off to pay for an order we have no record of
     if (!$order_id) {
         error_log('sufo checkout: could not save the order for session ' . ($session['id'] ?? ''));
+        wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
+    }
+
+    $artwork_layout = [];
+    foreach (array_keys($artwork) as $side) {
+        $artwork_layout[$side] = [
+            'size' => sufo_artwork_size((string) wp_unslash($_POST['sufo_artwork_size_' . $side] ?? '')),
+            'top'  => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_top_' . $side] ?? ''), 'top'),
+            'left' => sufo_artwork_distance((string) wp_unslash($_POST['sufo_artwork_left_' . $side] ?? ''), 'left'),
+            // the file itself is sent as uploaded, so say what to do with its white box
+            'background' => ['removed' => 'remove white background', 'kept' => 'keep white background'][(string) wp_unslash($_POST['sufo_artwork_background_' . $side] ?? '')] ?? '',
+            'preview' => sufo_preview_image((string) wp_unslash($_POST['sufo_preview_' . $side] ?? '')),
+        ];
+    }
+    if (!sufo_save_artwork($order_id, $artwork, $artwork_layout)) {
+        error_log('sufo checkout: could not save the artwork for order ' . $order_id);
         wp_die(sufo_pll__('Could not start checkout. Please try again.'), '', ['response' => 500, 'back_link' => true]);
     }
 
@@ -1677,6 +2071,41 @@ function sufo_render_order_details_meta_box(WP_Post $post): void {
     foreach ($options as $sel) {
         $rows[$sel['label'] ?? ''] = esc_html($sel['title'] ?? '');
     }
+
+    $previews = '';
+    foreach (['front' => __('Artwork (front)'), 'back' => __('Artwork (back)')] as $side => $label) {
+        $artwork = $meta('artwork_' . $side);
+        if (empty($artwork['file'])) continue;
+
+        if (!empty($artwork['preview'])) {
+            $previews .= sprintf(
+                '<a href="%1$s" title="%2$s"><img src="%1$s" alt="%3$s" width="240" style="margin:0 8px 8px 0;border:1px solid #dcdcde;"></a>',
+                esc_url(wp_nonce_url(
+                    admin_url('admin-post.php?action=sufo_download_artwork&preview=1&order_id=' . $post->ID . '&side=' . $side),
+                    'sufo_artwork_' . $post->ID
+                )),
+                esc_attr__('Download'),
+                esc_attr($label)
+            );
+        }
+
+        $rows[$label] = sprintf(
+            '<a href="%s">%s</a>%s',
+            esc_url(wp_nonce_url(
+                admin_url('admin-post.php?action=sufo_download_artwork&order_id=' . $post->ID . '&side=' . $side),
+                'sufo_artwork_' . $post->ID
+            )),
+            esc_html($artwork['name']),
+            // size and position, as far as the preview sent them
+            esc_html(implode('', array_map(fn($detail) => ' · ' . $detail, array_filter([
+                $artwork['size'] ?? '',
+                $artwork['top'] ?? '',
+                $artwork['left'] ?? '',
+                $artwork['background'] ?? '',
+            ]))))
+        );
+    }
+    if ($previews) $rows[__('Customer preview')] = $previews;
 
     $net_cents   = (int) $meta('net_cents');
     $total_cents = (int) $meta('total_cents');

@@ -539,14 +539,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (island.dataset.navHighlightInit) return;
         island.dataset.navHighlightInit = 'true';
 
-        var menu = island.querySelector(':scope > ul');
-        if (!menu) return;
+        // a menu keeps its items in a list; a row of toggle buttons holds them itself
+        var list = island.querySelector(':scope > ul');
+        if (!list && !island.querySelector(':scope > [aria-pressed]')) return;
+        var menu = list || island;
+        var itemSelector = list ? 'li' : '[aria-pressed]';
 
         var highlight = createHighlight();
         menu.insertBefore(highlight, menu.firstChild);
 
         var activeItem = null; // whichever item the highlight currently sits on
-        var sectionItem = null; // the item matching the in-view section, if any
+        var sectionItem = null; // where it rests: the in-view section's item, or the picked toggle
         var isHovering = false;
 
         // below 1200px the menu becomes a horizontally-scrollable strip
@@ -646,8 +649,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.type === 'pointerover' && event.pointerType !== 'mouse') return;
             if (event.type === 'focusin' && !event.target.matches(':focus-visible')) return;
 
-            var item = event.target.closest('li');
-            if (!item || !menu.contains(item)) return;
+            var item = event.target.closest(itemSelector);
+            if (!item || !menu.contains(item) || item.disabled) return;
             isHovering = true;
             clearTimeout(leaveTimeout);
             if (item === activeItem) return;
@@ -681,8 +684,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if ('ResizeObserver' in window) {
             var resizeObserver = new ResizeObserver(syncActive);
             resizeObserver.observe(menu);
-            menu.querySelectorAll('li').forEach(function (li) {
-                resizeObserver.observe(li);
+            menu.querySelectorAll(itemSelector).forEach(function (item) {
+                resizeObserver.observe(item);
             });
         }
 
@@ -691,11 +694,24 @@ document.addEventListener('DOMContentLoaded', () => {
             document.fonts.ready.then(syncActive);
         }
 
-        var currentItem = menu.querySelector('li.is-current');
+        var currentItem = menu.querySelector(list ? 'li.is-current' : '[aria-pressed="true"]');
         if (currentItem) {
             sectionItem = currentItem;
             activeItem = currentItem;
             place(currentItem, false);
+        }
+
+        // toggles: the highlight moves to whichever one gets picked
+        if (!list) {
+            new MutationObserver(function () {
+                var picked = menu.querySelector('[aria-pressed="true"]');
+                if (!picked || picked === sectionItem) return;
+                sectionItem = picked;
+                // someone pointing at another choice keeps the highlight until they leave
+                if (isHovering || picked === activeItem) return;
+                activeItem = picked;
+                place(picked, true);
+            }).observe(menu, { subtree: true, attributeFilter: ['aria-pressed'] });
         }
 
         // scroll-spy: track which linked section is in view and keep its
@@ -818,6 +834,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 })();
 
+// .details accordion: click anywhere on the block to open
+(function () {
+    // Safari height fallback
+    var native = window.CSS && CSS.supports('interpolate-size', 'allow-keywords');
+
+    function toggle(details) {
+        if (native || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            details.open = !details.open;
+            return;
+        }
+
+        var opening = !details.open || details.classList.contains('is-closing');
+        var from = details.offsetHeight;
+        var style = getComputedStyle(details);
+        var closed = details.querySelector('summary').offsetHeight
+            + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+            + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+
+        if (details._animation) details._animation.cancel();
+        details.classList.toggle('is-closing', !opening);
+        details.open = true;
+        var to = opening ? details.offsetHeight : closed;
+
+        details.style.overflow = 'clip';
+        details._animation = details.animate({ height: [from + 'px', to + 'px'] }, { duration: 400, easing: 'ease' });
+        details._animation.onfinish = function () {
+            details._animation = null;
+            details.style.overflow = '';
+            if (!opening) details.open = false;
+            details.classList.remove('is-closing');
+        };
+    }
+
+    document.addEventListener('click', function (event) {
+        var details = event.target.closest('.details');
+        if (!details) return;
+        if (window.getSelection().toString()) return; // don't fight text selection
+        if (event.target.closest('a, button, input, select, textarea, label')) return;
+
+        // Stop the native instant toggle only when the click came from summary;
+        // clicks elsewhere in the card are custom toggles with no default action.
+        if (event.target.closest('summary')) event.preventDefault();
+        toggle(details);
+    });
+})();
+
 // Popover menus sharing one open/close mechanism: the Customise choices and navigation menu.
 (function () {
     function menuToggle(menu) {
@@ -935,8 +997,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (field) field.value = active.dataset.index || '0';
         });
 
-        var priceValue = bar.querySelector('[data-price-value]');
-        if (priceValue) priceValue.textContent = '€' + formatPrice(total);
+        // every Buy button on the page, the one under the configurator too
+        document.querySelectorAll('[data-price-value]').forEach(function (value) {
+            value.textContent = '€' + formatPrice(total);
+        });
+
+        // the 3D configurator mirrors these choices and listens for this
+        document.dispatchEvent(new CustomEvent('sufo:selection'));
     }
 
     function initMenu(menu) {
@@ -971,6 +1038,14 @@ document.addEventListener('DOMContentLoaded', () => {
             var panel = openMenuEl._panel;
             var clickedInside = openMenuEl.contains(event.target) || (panel && panel.contains(event.target));
             if (!clickedInside) closeMenu(openMenuEl);
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        document.querySelectorAll('[data-menu][data-open]').forEach(function (menu) {
+            closeMenu(menu);
+            menuToggle(menu).focus();
         });
     });
 
@@ -1009,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!wrap) return;
 
         var email = wrap.querySelector('.footer__newsletter input[type="email"]');
-        var consent = wrap.querySelector('.footer__consent input[type="checkbox"]');
+        var consent = wrap.querySelector('.form__consent input[type="checkbox"]');
         var button = wrap.querySelector('.mailerlite-subscribe-submit');
         if (!email || !consent || !button) return;
 
@@ -1050,7 +1125,9 @@ document.addEventListener('DOMContentLoaded', () => {
         var backdrop = document.querySelector('[data-menu-backdrop]');
         if (backdrop) backdrop.classList.add('is-visible');
 
-        function dismiss() {
+        function dismiss(event) {
+            // only a real click: restoring a design clicks options by itself
+            if (!event.isTrusted) return;
             notice.hidden = true;
             if (backdrop) backdrop.classList.remove('is-visible');
             document.removeEventListener('click', dismiss);
@@ -1076,21 +1153,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 })();
 
+// Configure / Edit in the Buy bar, and any "Configure your sign" button, go to the 3D section
 document.addEventListener('click', function (event) {
-    var trigger = event.target.closest('.js-open-customise');
-    if (!trigger) return;
+    if (!event.target.closest('.js-open-customise, [data-edit-design]')) return;
     event.preventDefault();
 
-    var menu = document.querySelector('[data-menu="customise"]');
-    var toggle = menu && menu.querySelector('.menu__toggle');
-    if (toggle && !menu.hasAttribute('data-open')) toggle.click();
+    var configurator = document.querySelector('[data-configurator]');
+    if (!configurator) return;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    configurator.scrollIntoView({ behavior: still ? 'instant' : 'smooth' });
 });
 
-// header logo: show the post title after a delay
-window.setTimeout(function () {
-    const headerLogo = document.querySelector('#site-header .header-logo');
+// header logo: show the post title after a delay. From then on the SU—F logo
+// scrolls away with the page, and the title moves into its place.
+(function () {
+    const header = document.getElementById('site-header');
+    const headerLogo = header && header.querySelector('.header-logo');
+    if (!headerLogo) return;
 
-    if (headerLogo) {
-        headerLogo.classList.add('is-showing-post-title');
+    function update() {
+        if (!headerLogo.classList.contains('is-showing-post-title')) return;
+
+        const scrolled = Math.min(Math.max(window.scrollY, 0), header.offsetHeight);
+        headerLogo.style.setProperty('--logo-scrolled', scrolled + 'px');
+        headerLogo.classList.toggle('is-logo-gone', scrolled === header.offsetHeight);
     }
-}, 4000);
+
+    window.addEventListener('scroll', update, { passive: true });
+
+    window.setTimeout(function () {
+        headerLogo.classList.add('is-showing-post-title');
+        update();
+    }, 4000);
+})();
+// CookieYes preference window: hide the bottom fade once its content is scrolled to the end
+(function () {
+    function sync(body) {
+        const center = body.closest('.cky-preference-center');
+        if (center) center.classList.toggle('is-scrolled-end', body.scrollTop + body.clientHeight >= body.scrollHeight - 1);
+    }
+
+    document.addEventListener('scroll', function (event) {
+        if (event.target.classList && event.target.classList.contains('cky-preference-body-wrapper')) sync(event.target);
+    }, true);
+
+    // CookieYes builds the window itself: re-check when it opens or an accordion / "Show more" changes its height
+    new MutationObserver(function () {
+        const body = document.querySelector('.cky-modal-open .cky-preference-body-wrapper');
+        if (body) sync(body);
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded'] });
+})();
