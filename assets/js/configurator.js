@@ -12,13 +12,20 @@ const SIGN = {
     footprint: 48,       // front to back when open
     artworkWidth: 51,    // largest artwork area per side: 2 cm in from every edge
     artworkHeight: 74,
+    hingeInset: 2,       // the piano hinge stops this far short of each side
+    footDiameter: 1.4,   // two feet under each board
+    footHeight: 0.4,
+    footInset: 6,        // from the side of a board to the middle of a foot
 };
 
 const MIN_DPI = 100;     // a logo printed with fewer pixels per inch than this looks soft
 const WHITE = 235;       // a pixel with red, green and blue all this high counts as white
 const SOFT_EDGE = 180;   // from here up to white, pixels beside a removed background fade
 const GRAIN_SIZE = 40;   // centimetres of board covered by one swatch photo
-const HINGE_X = [-18, 18];
+const KNUCKLE = 3.2;     // centimetres, one section of the piano hinge
+const BARREL = 0.35;     // radius of the piano hinge's barrel
+// the big preview draws the sign larger than just fitting, and raised so it grows upwards
+const BIG_VIEW = { zoom: 1.15, lift: 0.06 }; // lift is a share of the frame's height
 const FRONT_ANGLE = -0.35;
 const BACK_ANGLE = Math.PI - 0.35;
 const START_ANGLE = -0.6;
@@ -153,7 +160,7 @@ function artworkSize(image, scale) {
     return [width, width / aspect];
 }
 
-function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
+function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -170,14 +177,23 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
     scene.add(sign);
 
     const { boardWidth: width, boardHeight: length, boardThickness: thickness, footprint } = SIGN;
+    const { hingeInset, footDiameter, footHeight, footInset } = SIGN;
     // the lean that puts the outer bottom edges exactly one footprint apart
     const lean = Math.asin((footprint / 2) / Math.hypot(length, thickness)) - Math.atan(thickness / length);
-    const hingeY = length * Math.cos(lean);
+    // high enough that the sign stands on the inner rims of its feet
+    const hingeY = (length + footHeight) * Math.cos(lean) - (thickness - footDiameter) / 2 * Math.sin(lean);
     const standingHeight = hingeY + thickness * Math.sin(lean);
+    const hingeLength = width - 2 * hingeInset;
 
     const faceMaterial = new THREE.MeshLambertMaterial({ color: 0x777777 });
     const edgeMaterial = new THREE.MeshLambertMaterial({ color: 0x666666 });
     const steel = new THREE.MeshPhongMaterial({ color: 0xaeb2b6, specular: 0xffffff, shininess: 45 });
+    const gunmetal = new THREE.MeshPhongMaterial({ color: 0x6c7177, specular: 0xc2c8cf, shininess: 45 });
+    const rubber = new THREE.MeshLambertMaterial({ color: 0x232323 });
+    const sole = new THREE.MeshLambertMaterial({ color: 0x4a4641 }); // the worn face of a foot
+
+    const foot = new THREE.CylinderGeometry(footDiameter / 2, footDiameter / 2, footHeight, 24);
+    const hingeLeaf = new THREE.BoxGeometry(hingeLength, 1.6, 0.1);
 
     const artMeshes = {};
 
@@ -202,21 +218,34 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
         board.add(art);
         artMeshes[name] = art;
 
-        HINGE_X.forEach(x => {
-            const leaf = new THREE.Mesh(new THREE.BoxGeometry(6, 0.16, thickness * 0.85), steel);
-            leaf.position.set(x, 0.08, direction * thickness / 2);
-            board.add(leaf);
+        // this board's half of the hinge, screwed to its inner face
+        const leaf = new THREE.Mesh(hingeLeaf, gunmetal);
+        leaf.position.set(0, -0.8, -direction * 0.05);
+        board.add(leaf);
+
+        [-1, 1].forEach(side => {
+            const mesh = new THREE.Mesh(foot, [rubber, rubber, sole]); // sides, top, underside
+            mesh.position.set(side * (width / 2 - footInset), -length - footHeight / 2, direction * thickness / 2);
+            board.add(mesh);
         });
 
         sign.add(board);
     });
 
-    HINGE_X.forEach(x => {
-        const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 16), steel);
-        knuckle.rotation.z = Math.PI / 2;
-        knuckle.position.set(x, standingHeight + 0.1, 0);
-        sign.add(knuckle);
-    });
+    // the piano hinge's barrel: short knuckles on one pin, lying where the boards meet
+    const knuckles = Math.round(hingeLength / KNUCKLE);
+    const section = hingeLength / knuckles;
+    const knuckle = new THREE.CylinderGeometry(BARREL, BARREL, section - 0.15, 16).rotateZ(Math.PI / 2);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(BARREL * 0.6, BARREL * 0.6, hingeLength, 12), gunmetal);
+    const barrelY = hingeY + BARREL / Math.cos(lean); // resting on both top edges
+    pin.rotation.z = Math.PI / 2;
+    pin.position.y = barrelY;
+    sign.add(pin);
+    for (let i = 0; i < knuckles; i++) {
+        const mesh = new THREE.Mesh(knuckle, gunmetal);
+        mesh.position.set(section * (i + 0.5) - hingeLength / 2, barrelY, 0);
+        sign.add(mesh);
+    }
 
     // a chain near each side stops the boards opening further than the footprint
     const chainY = 30;
@@ -253,7 +282,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
     }
 
     // sizes the drawing and points the camera for a frame of this many pixels
-    function frame(frameWidth, frameHeight) {
+    function frame(frameWidth, frameHeight, { zoom = 1, lift = 0 } = {}) {
         renderer.setSize(frameWidth, frameHeight, false);
         camera.aspect = frameWidth / frameHeight;
 
@@ -261,16 +290,16 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo) {
         const radius = Math.hypot(width / 2, footprint / 2);
         const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
         const fit = Math.max(standingHeight * 0.6 / slope, radius * 1.08 / (slope * camera.aspect)) + radius * 0.6;
-        const distance = fit * 1.13; // some air around it, and room for the note below
+        const distance = fit * 1.13 / zoom; // some air around it, and room for the note below
         camera.position.set(0, standingHeight / 2 + distance * 0.22, distance);
         camera.lookAt(0, standingHeight / 2, 0);
-        camera.updateProjectionMatrix();
+        camera.setViewOffset(frameWidth, frameHeight, 0, frameHeight * lift, frameWidth, frameHeight);
     }
 
     function resize() {
         const { clientWidth, clientHeight } = canvas;
         if (!clientWidth || !clientHeight) return;
-        frame(clientWidth, clientHeight);
+        frame(clientWidth, clientHeight, view);
         render();
     }
 
@@ -992,7 +1021,7 @@ function initConfigurator(root) {
         let three;
         try {
             three = await import('./vendor/three.module.min.js');
-            view = createSignView(three, canvas, config.text.placeholder, moveLogo);
+            view = createSignView(three, canvas, config.text.placeholder, moveLogo, BIG_VIEW);
             new ResizeObserver(view.resize).observe(canvas);
             root.classList.add('is-ready');
             sync();
