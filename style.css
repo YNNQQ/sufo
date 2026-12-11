@@ -92,7 +92,6 @@ Text Domain: sufo
     /* Component & effect tokens */
     --header-height: calc(var(--space-px-40) + var(--space-5));
     --object-bar-height: 40px;
-    --object-bar-height-configured: 52px;
     --footer-cta-height: calc(var(--section-pad-lg) + var(--rhythm-xl));
     --shadow-default: 2px 2px 20px 0 rgb(135 134 131 / 6%);
     --backdrop-blur: 6px;
@@ -124,6 +123,7 @@ Text Domain: sufo
 
 html {
     scroll-behavior: smooth;
+    interpolate-size: allow-keywords;
 }
 
 body {
@@ -804,6 +804,7 @@ body .button--icon {
 /* Tags */
 
 .tag,
+.wp-block-list.tags>li,
 .wp-block-button.is-style-outline .wp-element-button {
     display: inline-flex;
     align-items: center;
@@ -816,6 +817,14 @@ body .button--icon {
     border-radius: var(--radius-sm);
     background-color: transparent;
     color: var(--scheme-text);
+}
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-bottom: 0;
+    list-style: none;
 }
 
 /* Default appearance */
@@ -855,9 +864,36 @@ body .button a {
     color: var(--btn-fg);
 }
 
-.button .icon:not(.object-bar__vat),
-.wp-element-button .icon:not(.object-bar__vat) {
+.button .icon:not(.vat-pill),
+.wp-element-button .icon:not(.vat-pill) {
     background-color: var(--color-white);
+}
+
+/* Buy button: the price, with "excl. VAT" in a pill */
+
+.buy-button {
+    gap: calc(var(--space-1) / 2);
+    white-space: nowrap;
+}
+
+.buy-button:has(.vat-pill) {
+    padding-right: var(--btn-pad-icon);
+}
+
+.buy-button:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.vat-pill {
+    margin-left: calc(var(--space-1) / 2);
+    padding-inline: calc(var(--space-1) / 2);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-white);
+    color: var(--color-dark-grey);
+    font-size: 10px;
+    font-weight: var(--fw-md);
+    letter-spacing: var(--ls-wide);
 }
 
 .bottom-nav__menu .menu__toggle,
@@ -1330,6 +1366,91 @@ details {
     font-weight: var(--fw-md);
 }
 
+/* Details (accordion) */
+
+.wp-block-column:has(> .details) {
+    display: flex;
+    flex-direction: column;
+}
+
+.wp-block-column:has(> .details)>.details+.details {
+    margin-top: var(--space-px-20);
+}
+
+.details:hover:not(:has(summary:focus-visible)) {
+    color: inherit;
+}
+
+.details summary {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-px-20);
+    margin-bottom: 0;
+    list-style: none;
+    color: var(--scheme-accent);
+    transition: color var(--animation-fast);
+    font-weight: var(--fw-md);
+}
+
+.details summary::-webkit-details-marker {
+    display: none;
+}
+
+.details summary .icon {
+    width: var(--fs-base);
+    height: var(--fs-base);
+    margin-top: 4px;
+    transition: transform var(--animation-base);
+}
+
+.details[open]:not(.is-closing) summary .icon svg {
+    transform: rotate(45deg);
+}
+
+.details summary .icon svg {
+    fill: var(--scheme-text);
+    width: 50%; /* this plus.svg fills its canvas, SUFFIX's has room around it */
+    height: auto;
+}
+
+.details p,
+.details .wp-block-heading {
+    margin-right: calc(var(--fs-xs) + var(--space-px-20));
+}
+
+.details>p:last-child,
+details div>p:last-child {
+    margin-bottom: 0;
+}
+
+.details>summary+* {
+    padding-top: calc(var(--space-5) / 2);
+}
+
+/* An empty first paragraph only carries that padding */
+.details>summary+p:empty {
+    margin-bottom: 0;
+}
+
+@supports (interpolate-size: allow-keywords) {
+    .details::details-content {
+        block-size: 0;
+        overflow: clip;
+        transition:
+            block-size var(--animation-slow),
+            content-visibility var(--animation-slow) allow-discrete;
+    }
+
+    .details[open]::details-content {
+        block-size: auto;
+    }
+}
+
+.details .tags {
+    padding-top: var(--rhythm-base);
+}
+
 /* #endregion */
 
 /* ============================================================ */
@@ -1407,24 +1528,8 @@ details {
     display: contents;
 }
 
-.object-bar.island .object-bar__price {
-    justify-content: center;
-}
-
-.object-bar.island .object-bar__price:disabled {
-    opacity: 0.5;
-    pointer-events: none;
-}
-
-/* once something is chosen: a thumbnail of the sign, the name over its price, then Edit and Buy */
-.object-bar.is-configured {
-    --object-bar-height: var(--object-bar-height-configured);
-    display: inline-grid;
-    grid-template-columns: repeat(4, auto);
-    grid-template-rows: 1fr 1fr;
-    column-gap: var(--space-1);
-}
-
+/* once something is chosen: a thumbnail of the sign, its name, Edit, then Buy with the price.
+   Still one row, like every other island */
 .object-bar.is-configured > * {
     animation: opacity var(--animation-slow) backwards;
 }
@@ -1432,9 +1537,9 @@ details {
 .object-bar__sign {
     all: unset;
     position: relative;
-    grid-area: 1 / 1 / 3 / 2;
-    align-self: stretch;
+    flex-shrink: 0;
     width: calc(var(--object-bar-height) - var(--space-1) * 2);
+    height: calc(var(--object-bar-height) - var(--space-1) * 2);
     background-color: var(--color-white);
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -1449,35 +1554,7 @@ details {
     pointer-events: none;
 }
 
-.object-bar.island.is-configured .object-bar__name {
-    grid-area: 1 / 2;
-    align-self: end;
-    padding: 0 var(--space-2) 0 calc(var(--space-1) / 2);
-}
-
-.object-bar__total {
-    grid-area: 2 / 2;
-    align-self: start;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 0 var(--space-2) 0 calc(var(--space-1) / 2);
-    font-size: var(--fs-xs);
-    letter-spacing: var(--ls-wide);
-    white-space: nowrap;
-}
-
-.object-bar__edit {
-    grid-area: 1 / 3 / 3 / 4;
-    align-self: center;
-}
-
-.object-bar__price {
-    grid-area: 1 / 4 / 3 / 5;
-    align-self: center;
-}
-
-.object-bar:not(.is-configured) :is(.object-bar__sign, .object-bar__total, .object-bar__price, .object-bar__when-configured),
+.object-bar:not(.is-configured) :is(.object-bar__sign, .object-bar__price, .object-bar__when-configured),
 .object-bar.is-configured .object-bar__when-new,
 .object-bar:not(.has-sign) .object-bar__sign {
     display: none;
@@ -1639,13 +1716,18 @@ details {
 }
 
 /* ============================================================ */
-/* SECTION: 50 */
+/* SECTION: 50 & 33 */
+
+.section--33 {
+    overflow-x: visible;
+}
 
 .section--50 .section-container>.wp-block-columns>.wp-block-column {
     display: flex;
     flex-direction: column;
 }
 
+.section--33 .section-container>.wp-block-columns>.wp-block-column,
 .section--50 .section-container>.wp-block-columns>.wp-block-column figure,
 .section--faq .wp-block-column {
     position: sticky;
@@ -1713,10 +1795,16 @@ details {
 /* ============================================================ */
 /* SECTION: CONFIGURATOR */
 
-/* two columns like a section--50: controls on the left, the sign on the right */
+.section--configurator .section-container {
+    --configurator-pad: var(--section-pad-sm);
+    padding-block: var(--configurator-pad);
+}
+
+/* the card fills the screen under the header, whatever is picked */
 .configurator {
     display: flex;
-    scroll-margin-top: var(--header-height);
+    height: max(480px, calc(100svh - var(--header-height) - var(--section-pad-md) - var(--configurator-pad) * 2));
+    scroll-margin-top: calc(var(--header-height) + var(--section-pad-md) / 2 + var(--configurator-pad));
 }
 
 .configurator>.wp-block-column {
@@ -1724,21 +1812,29 @@ details {
     min-width: 0;
 }
 
+.configurator>.configurator__preview {
+    display: flex;
+    flex-direction: column;
+}
+
 .configurator__stage {
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-5));
-    height: min(720px, calc(100svh - var(--header-height) - var(--space-10)));
-    min-height: var(--width-7);
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-start;
     border-radius: var(--radius-lg);
-    overflow: hidden;
+    overflow: clip; /* unlike hidden, lets the question mark stick to the screen */
 }
 
 .configurator__canvas {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
     cursor: grab;
-    /* horizontal swipes turn the sign, vertical ones still scroll the page */
     touch-action: pan-y;
     opacity: 0;
     transition: opacity var(--animation-slow);
@@ -1766,7 +1862,6 @@ details {
     display: none;
 }
 
-/* switches between designing the sign and reading its measurements */
 .configurator__stage .configurator__view {
     position: absolute;
     top: var(--space-2);
@@ -1774,7 +1869,6 @@ details {
     z-index: 1;
 }
 
-/* a length in cm, placed on its measurement line by the script */
 .configurator__measure {
     position: absolute;
     top: 0;
@@ -1787,11 +1881,13 @@ details {
     display: none;
 }
 
-/* the specifications, in the place of the controls */
 .configurator__specs {
     display: none;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
     gap: var(--space-3);
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .configurator__specs p {
@@ -1823,18 +1919,23 @@ details {
     display: none;
 }
 
-.configurator__panel {
-    gap: var(--space-px-15);
-}
-
+/* scrolls only if the window is too short for all of it.
+   The padding keeps shadows and focus outlines from being cut off */
 .configurator__controls {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-content: flex-start;
     gap: var(--space-px-20);
+    min-height: 0;
+    margin: calc(var(--space-1) * -1);
+    margin-bottom: var(--space-1);
+    padding: var(--space-1);
+    overflow-y: auto;
 }
 
 .configurator__group {
     display: flex;
+    flex: 0 0 100%;
     flex-direction: column;
     gap: var(--space-1);
 }
@@ -1853,7 +1954,6 @@ details {
     margin-bottom: 0;
 }
 
-/* the choices share one bar, with the menu's sliding highlight behind the picked one */
 .configurator__options {
     position: relative;
     display: flex;
@@ -1862,7 +1962,6 @@ details {
     gap: var(--space-1);
 }
 
-/* no background or blur of their own, so the highlight shows through */
 .configurator__options .configurator__option.button {
     position: relative;
     z-index: 1;
@@ -1876,7 +1975,6 @@ details {
     color: var(--btn-active-fg);
 }
 
-/* faded along with its buttons while they can't be used */
 .configurator__options:has(:disabled) .island__highlight.is-visible {
     opacity: 0.35;
 }
@@ -1885,7 +1983,6 @@ details {
     opacity: 0.7;
 }
 
-/* one card per side, next to each other, so a second logo adds no height */
 .configurator__uploads {
     display: grid;
     grid-auto-flow: column;
@@ -1929,7 +2026,6 @@ details {
     border-color: var(--color-dark-grey);
 }
 
-/* visually hidden, still reachable by keyboard */
 .configurator__drop input[type="file"] {
     position: absolute;
     width: 1px;
@@ -1953,7 +2049,6 @@ details {
     width: 100%;
 }
 
-/* fixed width, so the slider holds still while the numbers change */
 .configurator__size .h6 {
     min-width: 11ch;
     white-space: nowrap;
@@ -1971,13 +2066,11 @@ details {
     background: transparent;
 }
 
-.configurator__option:disabled,
 .configurator__size:has(input:disabled) {
     opacity: 0.35;
     cursor: default;
 }
 
-/* a small cross in the corner of the upload field, there once it holds a file */
 .configurator__remove {
     position: absolute;
     top: var(--space-1);
@@ -2048,7 +2141,6 @@ details {
     color: #b42318;
 }
 
-/* the logo has too few pixels for the size it is set to */
 .configurator__upload.is-blurry .configurator__drop {
     border-color: #b54708;
 }
@@ -2057,9 +2149,39 @@ details {
     color: #b54708;
 }
 
-.configurator__help {
+.configurator__buy {
+    flex: none;
+    align-self: flex-start;
     margin-top: auto;
-    max-width: min(var(--width-5), 85%);
+}
+
+
+.configurator__help {
+    position: relative;
+    margin: 0 0 var(--space-2) var(--space-2);
+    z-index: 1;
+}
+
+.configurator__help .menu__toggle {
+    justify-content: center;
+    width: calc(var(--object-bar-height) - var(--space-1) * 2);
+    padding-inline: 0;
+}
+
+.configurator__help .menu__panel {
+    left: 0;
+    right: auto;
+    width: min(var(--width-5), 75vw);
+    background-color: var(--color-white-90);
+}
+
+.configurator__help .card {
+    padding: 0;
+    background-color: transparent;
+    outline: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .configurator__help .wp-block-heading,
@@ -2086,6 +2208,38 @@ details {
     grid-column: span 5;
 }
 
+
+/* ============================================================ */
+/* SECTION: STUDIO */
+
+.section--studio .details+.details {
+    margin-top: var(--space-px-20);
+}
+
+.section--studio details .wp-block-columns {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: var(--space-2);
+}
+
+.section--studio details .wp-block-columns+.wp-block-columns {
+    margin-top: var(--space-px-20);
+}
+
+.section--studio details .wp-block-column:first-of-type:has(figure) {
+    width: calc(var(--space-px-40) * 2);
+    aspect-ratio: 1;
+}
+
+.section--studio details .wp-block-columns .wp-block-heading {
+    color: var(--scheme-accent);
+    margin-bottom: 0;
+    font-weight: var(--fw-rg);
+}
+
+.section--studio details .wp-block-columns p {
+    color: var(--scheme-text);
+}
 
 /* ============================================================ */
 /* SECTION: FAQ */
@@ -2598,14 +2752,49 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
     }
 }
 
-/* no room beside the tagline from here down: the Buy bar rests under it */
-@media (max-width: 1100px) {
-    .page-wrap:has(.object-bar) .footer-cta {
-        padding-bottom: calc(var(--object-bar-height) + var(--space-px-20) * 2);
+/* a short window: tighten the configurator, so every option still fits */
+@media (min-width: 782px) and (max-height: 960px) {
+    .section--configurator .section-container {
+        --configurator-pad: var(--space-4);
     }
 
-    .page-wrap:has(.object-bar.is-configured) .footer-cta {
-        padding-bottom: calc(var(--object-bar-height-configured) + var(--space-px-20) * 2);
+    .configurator__intro h5 {
+        margin-bottom: var(--space-2);
+    }
+
+    .configurator__intro>:last-child,
+    .configurator__intro h2:last-child {
+        margin-bottom: var(--space-3);
+    }
+
+    .configurator__controls {
+        gap: var(--space-2) var(--space-px-20);
+    }
+
+    .configurator__drop {
+        padding-block: var(--space-1);
+    }
+}
+
+/* no room beside the tagline from here down: the Buy bar rests under it */
+@media (max-width: 1100px) {
+    /* a wider options column wraps less, so it stays short */
+    .section--configurator .configurator>.wp-block-column.configurator__panel {
+        flex-grow: 1.35;
+    }
+
+    /* under the view switch, not beside it */
+    .configurator__hints {
+        top: calc(var(--object-bar-height) + var(--space-2) * 2);
+    }
+
+    /* the Buy bar reaches this far left here, so sit above it */
+    .configurator__help {
+        bottom: calc(var(--space-5) + var(--object-bar-height) + var(--space-2));
+    }
+
+    .page-wrap:has(.object-bar) .footer-cta {
+        padding-bottom: calc(var(--object-bar-height) + var(--space-px-20) * 2);
     }
 
     .page-wrap:has(.object-bar) .footer-cta li {
@@ -2670,7 +2859,6 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         /* Component & effect tokens */
         --header-height: calc(var(--space-3) * 3);
         --object-bar-height: calc(var(--space-5) + var(--space-1));
-        --object-bar-height-configured: 48px;
     }
 
     /* #endregion */
@@ -2854,6 +3042,25 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         padding: var(--space-2);
     }
 
+    /* Details (accordion) */
+
+    .details summary {
+        gap: var(--space-2);
+    }
+
+    .wp-block-column:has(> .details)>.details+.details {
+        margin-top: var(--space-2);
+    }
+
+    .details>summary+* {
+        padding-top: var(--space-2);
+    }
+
+    .details p,
+    .details .wp-block-heading {
+        margin-right: var(--space-4);
+    }
+
     .island ul.language-switch {
         gap: 0;
     }
@@ -2897,20 +3104,6 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         margin-inline: var(--section-pad-md) 0;
     }
 
-    /* narrower than it is tall, to leave room for the menu button */
-    .object-bar__sign {
-        width: var(--space-5);
-    }
-
-    .object-bar.island.is-configured .object-bar__name,
-    .object-bar__total {
-        padding-right: var(--space-1);
-    }
-
-    .object-bar__total {
-        gap: calc(var(--space-1) / 2);
-    }
-
     .bottom-nav>.language-switch {
         display: none;
     }
@@ -2948,6 +3141,14 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
     .configurator {
         flex-direction: column;
         gap: var(--space-px-20);
+        height: auto;
+        scroll-margin-top: var(--header-height);
+    }
+
+    .configurator__controls {
+        margin: 0 0 var(--rhythm-base);
+        padding: 0;
+        overflow: visible;
     }
 
     .section--50 .section-container>.configurator>.configurator__panel {
@@ -2968,8 +3169,7 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
 
     /* short enough to leave room for the options below */
     .configurator__stage {
-        position: relative;
-        top: auto;
+        flex: none;
         height: 46svh;
         min-height: var(--width-5);
     }
@@ -2980,10 +3180,18 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         left: 0;
     }
 
-    /* no room beside the view switch up there */
+    .configurator__help {
+        position: relative;
+        bottom: auto;
+        margin: 0;
+    }
+
     .configurator__hints {
         top: auto;
         bottom: var(--space-1);
+        left: calc(var(--object-bar-height) + var(--space-1));
+        flex-wrap: wrap;
+        justify-content: flex-end;
     }
 
     /* a bit taller, so they are easier to tap */
@@ -3035,7 +3243,12 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         margin-left: calc(var(--space-px-20) + 1ch);
     }
 
-    /* SECTION: 50 */
+    /* SECTION: 50 & 33 */
+
+    .section--33 .section-container>.wp-block-columns>.wp-block-column {
+        position: static;
+        top: unset;
+    }
 
     .section--50:not(.section--material) .wp-block-group.is-layout-grid {
         grid-template-columns: repeat(2, 1fr);
@@ -3111,6 +3324,20 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         margin-bottom: 0;
     }
 
+    /* SECTION: STUDIO */
+
+    .section--studio .wp-block-columns {
+        flex-direction: column-reverse;
+    }
+
+    .section--studio .details+.details {
+        margin-top: var(--space-2);
+    }
+
+    .section--studio details .wp-block-column:first-of-type:has(figure) {
+        width: var(--space-px-40);
+    }
+
     /* SECTION: FAQ */
 
     .section--faq .wp-block-column {
@@ -3158,6 +3385,12 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
         white-space: nowrap;
     }
 
+    /* no room for both: the thumbnail stands for the name, and the price for "Buy for" */
+    .object-bar.is-configured .object-bar__name,
+    .object-bar .buy-button__label {
+        display: none;
+    }
+
     .bottom-nav__menu {
         flex-shrink: 0;
     }
@@ -3174,21 +3407,12 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
 /* the narrowest phones: tighter, so it stays clear of the menu button */
 @media (max-width: 360px) {
     .object-bar.is-configured {
-        column-gap: calc(var(--space-1) / 2);
+        gap: calc(var(--space-1) / 2);
         padding-inline: calc(var(--space-1) / 2);
     }
 
-    .object-bar__sign {
-        width: var(--space-4);
-    }
-
-    .object-bar.island.is-configured .object-bar__name,
-    .object-bar__total {
-        padding-inline: 0;
-    }
-
     .object-bar.island.is-configured :is(.object-bar__edit, .object-bar__price) {
-        padding-inline: var(--space-1);
+        padding-inline: var(--space-1) calc(var(--space-1) / 2);
     }
 }
 

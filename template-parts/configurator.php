@@ -2,7 +2,7 @@
 // 3D sign configurator, shown inside any block with the class "section--configurator".
 // Same two columns as a "section--50": controls on the left, the sign on the right.
 // $args: post_id, intro (that block's own rendered content), cards (any card
-// blocks inside it, shown under the controls).
+// blocks inside it: the artwork help, behind a question mark on the preview).
 $post_id = (int) ($args['post_id'] ?? 0);
 $intro   = $args['intro'] ?? '';
 $cards   = $args['cards'] ?? '';
@@ -10,6 +10,8 @@ $cards   = $args['cards'] ?? '';
 $options      = sufo_get_object_options($post_id);
 $field_labels = sufo_object_field_labels();
 $max_mb       = (int) floor(sufo_artwork_max_bytes() / MB_IN_BYTES);
+// whether the finish it starts on takes no artwork (Blank); the script takes over from there
+$blank        = !empty($options['finishes'][0]['hide_sides']);
 
 $config = [
     // same order as the object bar, so an option index means the same in both
@@ -39,16 +41,15 @@ $config = [
         <div class="configurator__intro"><?php echo $intro; ?></div>
 
         <div class="configurator__controls">
-            <?php foreach (['colors', 'finishes', 'sides', 'delivery'] as $key): ?>
+            <?php foreach (['colors', 'finishes', 'delivery', 'sides'] as $key): ?>
             <?php if (empty($options[$key])) continue; ?>
-            <div class="configurator__group" data-config-group="<?php echo esc_attr($key); ?>">
+            <div class="configurator__group" data-config-group="<?php echo esc_attr($key); ?>"<?php echo $key === 'sides' && $blank ? ' hidden' : ''; ?>>
                 <span class="configurator__label h5"><?php echo esc_html($field_labels[$key]); ?></span>
                 <div class="configurator__options island nav-highlight"><?php echo sufo_render_configurator_options($key, $options[$key]); ?></div>
             </div>
             <?php endforeach; ?>
 
-            <?php // only for a finish that takes artwork (Vinyl, not Blank); the script keeps this up to date ?>
-            <div class="configurator__group configurator__group--logo"<?php echo !empty($options['finishes'][0]['hide_sides']) ? ' hidden' : ''; ?>>
+            <div class="configurator__group configurator__group--logo"<?php echo $blank ? ' hidden' : ''; ?>>
                 <span class="configurator__label h5"><?php echo esc_html(sufo_pll__('Your logo')); ?></span>
 
                 <div class="configurator__uploads">
@@ -94,9 +95,7 @@ $config = [
             <?php endforeach; ?>
         </div>
 
-        <?php if ($cards): ?>
-        <div class="configurator__help"><?php echo $cards; ?></div>
-        <?php endif; ?>
+        <?php echo sufo_render_buy_button($post_id, 'configurator__buy'); ?>
     </div>
 
     <div class="wp-block-column configurator__preview">
@@ -110,6 +109,14 @@ $config = [
                 <span class="configurator__hint tag" data-move-hint hidden><?php echo esc_html(sufo_pll__('Drag your logo to move it')); ?></span>
                 <span class="configurator__hint tag"><?php echo esc_html(sufo_pll__('Drag to rotate')); ?></span>
             </div>
+            <?php if ($cards): ?>
+            <div class="configurator__help" data-menu="help">
+                <div class="island">
+                    <button type="button" class="menu__toggle button" aria-expanded="false" aria-haspopup="dialog" aria-label="<?php echo esc_attr(sufo_pll__('Need help?')); ?>" title="<?php echo esc_attr(sufo_pll__('Need help?')); ?>">?</button>
+                </div>
+                <div class="island menu__panel" hidden><?php echo $cards; ?></div>
+            </div>
+            <?php endif; ?>
             <div class="configurator__fallback"><?php echo esc_html(sufo_pll__('The 3D preview is not available in this browser.')); ?></div>
         </div>
     </div>

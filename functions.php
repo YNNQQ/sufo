@@ -73,7 +73,6 @@ add_action('init', function () {
         'Newsletter consent text'       => 'By completing and sending this form you accept our privacy statement.',
         'Configure toggle label'        => 'Configure',
         'Buy bar edit button'           => 'Edit',
-        'Buy bar buy button'            => 'Buy',
         'Language switcher label'       => 'Languages',
         'Buy button prefix'             => 'Buy for',
         'Buy button unavailable label'  => 'Unavailable',
@@ -108,6 +107,7 @@ add_action('init', function () {
         'Configurator specs view'        => 'Specs',
         'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
         'Configurator move hint'         => 'Drag your logo to move it',
+        'Configurator help question'     => 'Need help?',
         'Configurator corner sign'       => 'Configure your sign',
         'Configurator remove white'      => 'Remove white background',
         'Configurator no 3D'             => 'The 3D preview is not available in this browser.',
@@ -1052,6 +1052,20 @@ function sufo_inject_faq_icons(string $section_html): string {
     return str_replace('</summary>', $icon . '</summary>', $section_html);
 }
 
+// section--dropdown: the .details class and the plus icon, same markup as on the SUFFIX site
+function sufo_inject_dropdowns(string $section_html): string {
+    if (!str_contains($section_html, 'section--dropdown') || str_contains($section_html, 'section--faq')) {
+        return $section_html;
+    }
+
+    $tags = new WP_HTML_Tag_Processor($section_html);
+    while ($tags->next_tag('details')) {
+        $tags->add_class('details');
+    }
+
+    return str_replace('</summary>', sufo_render_icon('plus') . '</summary>', $tags->get_updated_html());
+}
+
 // swatch markup for one choice — color if set, image if set (image wins), else nothing
 function sufo_choice_swatch(array $item): string {
     $image_id  = !empty($item['image_id']) ? (int) $item['image_id'] : 0;
@@ -1067,6 +1081,26 @@ function sufo_choice_swatch(array $item): string {
     }
 
     return '';
+}
+
+// The Buy button, in the Buy bar and under the configurator. It submits the Buy bar's
+// form from wherever it is, and script.js keeps its price up to date.
+function sufo_render_buy_button(int $post_id, string $class): string {
+    if (!sufo_is_available($post_id)) {
+        return sprintf(
+            '<button type="button" class="%s buy-button button btn--highlight" disabled>%s</button>',
+            esc_attr($class),
+            esc_html(sufo_pll__('Unavailable'))
+        );
+    }
+
+    return sprintf(
+        '<button type="submit" form="sufo-checkout-form" class="%s buy-button button btn--highlight"><span class="buy-button__label">%s</span> <span data-price-value>€%s</span> <span class="vat-pill">%s</span></button>',
+        esc_attr($class),
+        esc_html(sufo_pll__('Buy for')),
+        esc_html(sufo_format_price(sufo_get_price($post_id))),
+        esc_html(sufo_pll__('excl. VAT'))
+    );
 }
 
 function sufo_render_choice_options(array $items, bool $show_swatch): string {
@@ -1188,6 +1222,7 @@ function render_sections($content, $post_id = null) {
             $section_html = sufo_inject_color_pickers($section_html, $post_id);
             $section_html = sufo_inject_faq_schema($section_html);
             $section_html = sufo_inject_faq_icons($section_html);
+            $section_html = sufo_inject_dropdowns($section_html);
 
             if (preg_match('/<div class="section-container">\s*<\/div>/', $section_html)) {
                 continue;

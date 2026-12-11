@@ -834,6 +834,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 })();
 
+// .details accordion: click anywhere on the block to open
+(function () {
+    // Safari height fallback
+    var native = window.CSS && CSS.supports('interpolate-size', 'allow-keywords');
+
+    function toggle(details) {
+        if (native || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            details.open = !details.open;
+            return;
+        }
+
+        var opening = !details.open || details.classList.contains('is-closing');
+        var from = details.offsetHeight;
+        var style = getComputedStyle(details);
+        var closed = details.querySelector('summary').offsetHeight
+            + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+            + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+
+        if (details._animation) details._animation.cancel();
+        details.classList.toggle('is-closing', !opening);
+        details.open = true;
+        var to = opening ? details.offsetHeight : closed;
+
+        details.style.overflow = 'clip';
+        details._animation = details.animate({ height: [from + 'px', to + 'px'] }, { duration: 400, easing: 'ease' });
+        details._animation.onfinish = function () {
+            details._animation = null;
+            details.style.overflow = '';
+            if (!opening) details.open = false;
+            details.classList.remove('is-closing');
+        };
+    }
+
+    document.addEventListener('click', function (event) {
+        var details = event.target.closest('.details');
+        if (!details) return;
+        if (window.getSelection().toString()) return; // don't fight text selection
+        if (event.target.closest('a, button, input, select, textarea, label')) return;
+
+        // Stop the native instant toggle only when the click came from summary;
+        // clicks elsewhere in the card are custom toggles with no default action.
+        if (event.target.closest('summary')) event.preventDefault();
+        toggle(details);
+    });
+})();
+
 // Popover menus sharing one open/close mechanism: the Customise choices and navigation menu.
 (function () {
     function menuToggle(menu) {
@@ -951,8 +997,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (field) field.value = active.dataset.index || '0';
         });
 
-        var priceValue = bar.querySelector('[data-price-value]');
-        if (priceValue) priceValue.textContent = '€' + formatPrice(total);
+        // every Buy button on the page, the one under the configurator too
+        document.querySelectorAll('[data-price-value]').forEach(function (value) {
+            value.textContent = '€' + formatPrice(total);
+        });
 
         // the 3D configurator mirrors these choices and listens for this
         document.dispatchEvent(new CustomEvent('sufo:selection'));
@@ -990,6 +1038,14 @@ document.addEventListener('DOMContentLoaded', () => {
             var panel = openMenuEl._panel;
             var clickedInside = openMenuEl.contains(event.target) || (panel && panel.contains(event.target));
             if (!clickedInside) closeMenu(openMenuEl);
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        document.querySelectorAll('[data-menu][data-open]').forEach(function (menu) {
+            closeMenu(menu);
+            menuToggle(menu).focus();
         });
     });
 

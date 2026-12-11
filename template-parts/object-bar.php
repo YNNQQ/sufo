@@ -27,9 +27,8 @@ $language_links = sufo_language_links();
 
     <span class="object-bar__name label"><?php echo esc_html($post->post_title); ?></span>
 
-    <span class="object-bar__total"><span data-price-value>€<?php echo esc_html(sufo_format_price($price)); ?></span> <span class="object-bar__vat"><?php echo esc_html(sufo_pll__('excl. VAT')); ?></span></span>
-
-    <button type="button" class="object-bar__edit button btn--highlight" data-edit-design>
+    <?php // dark while it is the thing to do next; the script quietens it once Buy takes over ?>
+    <button type="button" class="object-bar__edit button<?php echo $has_configurator ? ' btn--highlight' : ''; ?>" data-edit-design>
         <span class="object-bar__when-new"><?php echo esc_html(sufo_pll__('Configure')); ?></span>
         <span class="object-bar__when-configured"><?php echo esc_html(sufo_pll__('Edit')); ?></span>
     </button>
@@ -55,11 +54,7 @@ $language_links = sufo_language_links();
         <?php foreach (array_keys($options) as $option_key): ?>
         <input type="hidden" name="options[<?php echo esc_attr($option_key); ?>]" value="0" data-checkout-option="<?php echo esc_attr($option_key); ?>">
         <?php endforeach; ?>
-        <?php if (sufo_is_available($post_id)): ?>
-        <button type="submit" class="object-bar__price button btn--highlight"><?php echo esc_html(sufo_pll__('Buy')); ?></button>
-        <?php else: ?>
-        <button type="button" class="object-bar__price button btn--highlight" disabled><?php echo esc_html(sufo_pll__('Unavailable')); ?></button>
-        <?php endif; ?>
+        <?php echo sufo_render_buy_button($post_id, 'object-bar__price'); ?>
     </form>
 </div>
 

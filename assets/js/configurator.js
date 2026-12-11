@@ -822,8 +822,11 @@ function initConfigurator(root) {
     const isBlank = () => !!chosen('finishes')?.hasAttribute('data-hide-sides');
     const slider = side => uploads[side].querySelector('input[type="range"]');
     const whiteSwitch = side => uploads[side].querySelector('[data-white] input');
-    // the Buy bar shows the price and the Buy button from the first choice on
-    const markConfigured = () => bar.classList.add('is-configured');
+    // the Buy bar shows the Buy button from the first choice on, and Edit steps back
+    function markConfigured() {
+        bar.classList.add('is-configured');
+        bar.querySelector('.object-bar__edit').classList.remove('btn--highlight');
+    }
 
     // without its white box, unless it has none or they want it kept
     function pickImage(side) {
@@ -848,9 +851,9 @@ function initConfigurator(root) {
             const active = Number(button.dataset.configIndex) === chosenIndex(button.dataset.configField);
             button.setAttribute('aria-pressed', String(active));
         });
-        // dimmed rather than hidden, so the section keeps its height
-        sidesGroup?.querySelectorAll('button').forEach(button => { button.disabled = blank; });
-        logoGroup.hidden = blank; // a logo is only asked for with a finish that takes one
+        // sides and a logo are only asked about with a finish that takes artwork
+        if (sidesGroup) sidesGroup.hidden = blank;
+        logoGroup.hidden = blank;
         uploads.back.hidden = !separate;
         const frontName = uploads.front.querySelector('.configurator__drop-side');
         frontName.textContent = separate ? frontName.dataset.separate : frontName.dataset.shared;
