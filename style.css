@@ -677,7 +677,6 @@ figure+.wp-block-heading {
     padding: 0;
     border: var(--outline);
     border-radius: var(--radius-sm);
-    background-color: var(--color-grey);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' rx='2' fill='white'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: center;
@@ -1345,14 +1344,16 @@ body .wp-block-button.btn--highlight:focus-visible .wp-element-button,
 
 .island:not(.object-bar, .menu__toggle),
 .card,
-details {
+details,
+.corner-sign {
     background-color: var(--color-white-66);
 }
 
 .island:not(.object-bar),
 .card,
 details,
-.section--card .section-container {
+.section--card .section-container,
+.corner-sign {
     outline: var(--outline);
     outline-offset: var(--outline-offset);
     border-radius: var(--radius-lg);
@@ -1386,7 +1387,8 @@ details {
 
     .island:not(.menu__toggle),
     .card,
-    .object-bar {
+    .object-bar,
+    .corner-sign {
         background-color: var(--color-white);
     }
 }
@@ -2355,11 +2357,6 @@ details {
     margin: 0 var(--section-pad-md) calc(-1 * var(--corner-height)) 0;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-lg);
-    background-color: var(--color-white);
-    outline: var(--outline);
-    outline-offset: var(--outline-offset);
-    box-shadow: var(--shadow-default);
     cursor: pointer;
     animation: opacity var(--animation-slow) both;
 }
