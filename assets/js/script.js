@@ -1032,7 +1032,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!wrap) return;
 
         var email = wrap.querySelector('.footer__newsletter input[type="email"]');
-        var consent = wrap.querySelector('.footer__consent input[type="checkbox"]');
+        var consent = wrap.querySelector('.form__consent input[type="checkbox"]');
         var button = wrap.querySelector('.mailerlite-subscribe-submit');
         if (!email || !consent || !button) return;
 
