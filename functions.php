@@ -72,6 +72,8 @@ add_action('init', function () {
         'Newsletter signup blurb'       => 'Sign up and get the latest news and insights.',
         'Newsletter consent text'       => 'By completing and sending this form you accept our privacy statement.',
         'Configure toggle label'        => 'Configure',
+        'Buy bar edit button'           => 'Edit',
+        'Buy bar buy button'            => 'Buy',
         'Language switcher label'       => 'Languages',
         'Buy button prefix'             => 'Buy for',
         'Buy button unavailable label'  => 'Unavailable',
@@ -102,6 +104,8 @@ add_action('init', function () {
         'Configurator remove file'       => 'Remove',
         'Configurator logo size'         => 'Logo size',
         'Configurator rotate hint'       => 'Drag to rotate',
+        'Configurator design view'       => 'Design',
+        'Configurator specs view'        => 'Specs',
         'Configurator canvas label'      => '3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.',
         'Configurator move hint'         => 'Drag your logo to move it',
         'Configurator corner sign'       => 'Configure your sign',
@@ -405,6 +409,7 @@ function sufo_object_meta_boxes(): array {
         'color'    => ['label' => 'Color', 'nonce_action' => 'sufo_color_fields', 'nonce_name' => 'sufo_color_nonce', 'render' => 'sufo_render_color_fields'],
         'finish'   => ['label' => 'Finish',   'nonce_action' => 'sufo_finish_fields',   'nonce_name' => 'sufo_finish_nonce',   'render' => 'sufo_render_finish_fields'],
         'delivery' => ['label' => 'Delivery', 'nonce_action' => 'sufo_delivery_fields', 'nonce_name' => 'sufo_delivery_nonce', 'render' => 'sufo_render_delivery_fields'],
+        'specs'    => ['label' => 'Specs',    'nonce_action' => 'sufo_specs_fields',    'nonce_name' => 'sufo_specs_nonce',    'render' => 'sufo_render_specs_fields'],
     ];
 }
 
@@ -454,6 +459,30 @@ function sufo_render_finish_fields($post) {
 function sufo_render_delivery_fields($post) {
     wp_nonce_field('sufo_delivery_fields', 'sufo_delivery_nonce');
     sufo_render_box_fields($post, 'delivery');
+}
+
+// a label and a value per row, listed in the configurator's Specs view
+function sufo_render_specs_fields($post) {
+    wp_nonce_field('sufo_specs_fields', 'sufo_specs_nonce');
+    $rows = sufo_get_specs($post->ID) ?: [[]];
+
+    echo '<div class="sufo-meta-box"><div class="sufo-field">';
+    echo '<div class="sufo-repeater" data-repeater="sufo_specs">';
+    foreach ($rows as $index => $row) {
+        echo sufo_spec_row($row, 'row-' . $index);
+    }
+    echo '<template class="sufo-repeater-template">' . sufo_spec_row([], '__index__') . '</template>';
+    echo '</div>';
+    echo '<button type="button" class="sufo-add-row" data-target="sufo_specs">+ Add item</button></div></div>';
+}
+
+function sufo_spec_row(array $row, string $index): string {
+    $prefix = 'sufo_specs[' . esc_attr($index) . ']';
+
+    return '<div class="sufo-repeater-row">'
+        . '<input type="text" name="' . $prefix . '[label]" value="' . esc_attr($row['label'] ?? '') . '" placeholder="Label, e.g. Weight">'
+        . '<input type="text" name="' . $prefix . '[value]" value="' . esc_attr($row['value'] ?? '') . '" placeholder="Value, e.g. 12.5 kg">'
+        . '<button type="button" class="sufo-remove-row">&times;</button></div>';
 }
 
 // colors / finishes: title + subtitle + optional color/image(s) repeater
@@ -533,6 +562,16 @@ add_action('save_post_sufo_object', function ($post_id) {
         if (isset($_POST[$config['nonce_name']]) && wp_verify_nonce($_POST[$config['nonce_name']], $config['nonce_action'])) {
             $verified_boxes[] = $box;
         }
+    }
+
+    if (in_array('specs', $verified_boxes, true)) {
+        $specs = [];
+        foreach (($_POST['sufo_specs'] ?? []) as $row) {
+            $label = sanitize_text_field($row['label'] ?? '');
+            $value = sanitize_text_field($row['value'] ?? '');
+            if ($label !== '' || $value !== '') $specs[] = ['label' => $label, 'value' => $value];
+        }
+        update_post_meta($post_id, 'sufo_specs', $specs);
     }
 
     foreach (sufo_object_fields() as $field) {
@@ -789,6 +828,11 @@ function sufo_get_object_options(int $post_id): array {
         }
     }
     return $options;
+}
+
+function sufo_get_specs(int $post_id): array {
+    $specs = get_post_meta($post_id, 'sufo_specs', true);
+    return is_array($specs) ? $specs : [];
 }
 
 function sufo_get_price(int $post_id): float {

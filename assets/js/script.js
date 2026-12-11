@@ -898,10 +898,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (menu.classList.contains('menu--popover')) setBackdropVisible(true);
 
         showPanel(panel);
-
-        // the Buy bar can come to rest near the top of the screen, with no room above it
-        var bar = menu.closest('.object-bar');
-        if (bar) menu.classList.toggle('opens-down', bar.getBoundingClientRect().top < panel.offsetHeight + 20);
     }
 
     // group is a .object-bar__customise-group; there is no per-group toggle label to sync
@@ -1101,14 +1097,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 })();
 
+// Configure / Edit in the Buy bar, and any "Configure your sign" button, go to the 3D section
 document.addEventListener('click', function (event) {
-    var trigger = event.target.closest('.js-open-customise');
-    if (!trigger) return;
+    if (!event.target.closest('.js-open-customise, [data-edit-design]')) return;
     event.preventDefault();
 
-    var menu = document.querySelector('[data-menu="customise"]');
-    var toggle = menu && menu.querySelector('.menu__toggle');
-    if (toggle && !menu.hasAttribute('data-open')) toggle.click();
+    var configurator = document.querySelector('[data-configurator]');
+    if (!configurator) return;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    configurator.scrollIntoView({ behavior: still ? 'instant' : 'smooth' });
 });
 
 // header logo: show the post title after a delay. From then on the SU—F logo

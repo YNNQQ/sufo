@@ -39,7 +39,7 @@ $config = [
         <div class="configurator__intro"><?php echo $intro; ?></div>
 
         <div class="configurator__controls">
-            <?php foreach (['colors', 'finishes', 'sides'] as $key): ?>
+            <?php foreach (['colors', 'finishes', 'sides', 'delivery'] as $key): ?>
             <?php if (empty($options[$key])) continue; ?>
             <div class="configurator__group" data-config-group="<?php echo esc_attr($key); ?>">
                 <span class="configurator__label h5"><?php echo esc_html($field_labels[$key]); ?></span>
@@ -83,7 +83,15 @@ $config = [
                 </div>
 
                 <p class="configurator__error h5" role="alert" hidden></p>
+                <p class="configurator__note h6"><?php echo esc_html(sufo_pll__('Preview for illustration. We send you a proof before production.')); ?></p>
             </div>
+        </div>
+
+        <?php // shown instead of the controls in the specs view; edited in the object's Specs box ?>
+        <div class="configurator__specs">
+            <?php foreach (sufo_get_specs($post_id) as $spec): ?>
+            <p class="h5"><?php echo esc_html($spec['label']); ?><br><mark style="background-color:transparent" class="has-inline-color has-cyan-bluish-gray-color"><?php echo esc_html($spec['value']); ?></mark></p>
+            <?php endforeach; ?>
         </div>
 
         <?php if ($cards): ?>
@@ -94,9 +102,14 @@ $config = [
     <div class="wp-block-column configurator__preview">
         <div class="configurator__stage">
             <canvas class="configurator__canvas" tabindex="0" role="img" aria-label="<?php echo esc_attr(sufo_pll__('3D preview of the sign. Use the left and right arrow keys to turn it. Move your logo with the up and down keys, or hold Shift and use left and right.')); ?>"></canvas>
-            <span class="configurator__hint tag"><?php echo esc_html(sufo_pll__('Drag to rotate')); ?></span>
-            <span class="configurator__hint configurator__hint--move tag" data-move-hint hidden><?php echo esc_html(sufo_pll__('Drag your logo to move it')); ?></span>
-            <span class="configurator__note h6"><?php echo esc_html(sufo_pll__('Preview for illustration. We send you a proof before production.')); ?></span>
+            <div class="configurator__view configurator__options island nav-highlight">
+                <button type="button" class="configurator__option button" data-view="design" aria-pressed="true"><span><?php echo esc_html(sufo_pll__('Design')); ?></span></button>
+                <button type="button" class="configurator__option button" data-view="specs" aria-pressed="false"><span><?php echo esc_html(sufo_pll__('Specs')); ?></span></button>
+            </div>
+            <div class="configurator__hints">
+                <span class="configurator__hint tag" data-move-hint hidden><?php echo esc_html(sufo_pll__('Drag your logo to move it')); ?></span>
+                <span class="configurator__hint tag"><?php echo esc_html(sufo_pll__('Drag to rotate')); ?></span>
+            </div>
             <div class="configurator__fallback"><?php echo esc_html(sufo_pll__('The 3D preview is not available in this browser.')); ?></div>
         </div>
     </div>

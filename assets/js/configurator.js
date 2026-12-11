@@ -25,14 +25,15 @@ const GRAIN_SIZE = 40;   // centimetres of board covered by one swatch photo
 const KNUCKLE = 3.2;     // centimetres, one section of the piano hinge
 const BARREL = 0.35;     // radius of the piano hinge's barrel
 // the big preview draws the sign larger than just fitting, and raised so it grows upwards
-const BIG_VIEW = { zoom: 1.15, lift: 0.06 }; // lift is a share of the frame's height
+const BIG_VIEW = { zoom: 1.15, lift: 0.02 }; // lift is a share of the frame's height
+const SPECS_ANGLE = -0.65; // shows the width, the height and the depth at once
 const FRONT_ANGLE = -0.35;
 const BACK_ANGLE = Math.PI - 0.35;
 const START_ANGLE = -0.6;
 const PICTURE = { width: 800, height: 900, background: '#f7f6f4' }; // sent with the order
 const KEEP_FOR = 24 * 60 * 60 * 1000; // how long a design is kept for someone who left to pay
-const SCROLL_PER_TURN = 4800; // pixels of scrolling that turn the corner sign once around
-const GONE_AT = 0.6; // the corner sign returns when this much of the big preview's height is left on screen
+const SCROLL_PER_TURN = 4800; // pixels of scrolling that turn the Buy bar's sign once around
+const MINI_VIEW = { zoom: 1.25 }; // less air around the Buy bar's sign, which is tiny
 
 function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -93,7 +94,7 @@ function evenOutSwatch(image) {
     return { canvas, luminance: 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2] };
 }
 
-// evening out a swatch takes a moment, so the big and the corner sign share it
+// evening out a swatch takes a moment, so the big and the small sign share it
 const swatches = new Map();
 
 function loadSwatch(url) {
@@ -196,6 +197,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
     const hingeLeaf = new THREE.BoxGeometry(hingeLength, 1.6, 0.1);
 
     const artMeshes = {};
+    const boards = {};
 
     [['front', 1], ['back', -1]].forEach(([name, direction]) => {
         const board = new THREE.Group(); // pivots on the hinge
@@ -206,6 +208,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
         useRealSizeUVs(geometry, direction > 0 ? 0 : 0.37);
         const panel = new THREE.Mesh(geometry, [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, faceMaterial, faceMaterial]);
         panel.position.set(0, -length / 2, direction * thickness / 2);
+        panel.userData.outlined = true;
         board.add(panel);
 
         const art = new THREE.Mesh(
@@ -226,10 +229,12 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
         [-1, 1].forEach(side => {
             const mesh = new THREE.Mesh(foot, [rubber, rubber, sole]); // sides, top, underside
             mesh.position.set(side * (width / 2 - footInset), -length - footHeight / 2, direction * thickness / 2);
+            mesh.userData.outlined = true;
             board.add(mesh);
         });
 
         sign.add(board);
+        boards[name] = board;
     });
 
     // the piano hinge's barrel: short knuckles on one pin, lying where the boards meet
@@ -271,13 +276,98 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
     shadow.rotation.x = -Math.PI / 2;
     sign.add(shadow);
 
+    // ---- the specs view shows the sign as a line drawing ----
+    const outline = new THREE.LineBasicMaterial({ color: 0x343434 });
+    const filled = new THREE.MeshBasicMaterial({ color: 0x6f6e6b }); // hinge and chain, too fine to outline
+    // paints nothing, but still hides the lines behind it
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const parts = [];
+    sign.traverse(part => {
+        if (!part.isMesh || part === shadow || Object.values(artMeshes).includes(part)) return;
+        parts.push({ part, solid: part.material, edges: null });
+    });
+    parts.filter(({ part }) => part.userData.outlined).forEach(item => {
+        item.edges = new THREE.LineSegments(new THREE.EdgesGeometry(item.part.geometry, 30), outline);
+        item.edges.raycast = () => {};
+        item.edges.visible = false;
+        item.part.add(item.edges);
+    });
+
+    function drawAsLines(on) {
+        parts.forEach(({ part, solid, edges }) => {
+            part.material = !on ? solid : edges ? unseen : filled;
+            part.renderOrder = on && edges ? -1 : 0; // has to be there before the lines it hides
+            if (edges) edges.visible = on;
+        });
+        shadow.visible = !on;
+        Object.values(artMeshes).forEach(art => { art.material.visible = !on; });
+    }
+
+    // ---- measurement lines for the specs view ----
+    // lighter than the sign's own lines, so the two don't compete
+    const ink = new THREE.LineBasicMaterial({ color: 0x8c8b87, transparent: true, depthTest: false });
+    const measures = [];
+    const dimensions = new THREE.Group(); // flipped as the sign turns, to stay on the near side
+    sign.add(dimensions);
+    let specs = false;
+
+    // a line with a tick across each end; its label sits halfway
+    function measure(start, end, across, centimetres) {
+        const points = [start, end];
+        [start, end].forEach(point => points.push(point.clone().sub(across), point.clone().add(across)));
+        const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), ink);
+        line.raycast = () => {}; // never in the way of dragging a logo
+        line.visible = false;
+        dimensions.add(line);
+        measures.push({ line, middle: start.clone().lerp(end, 0.5), text: centimetres + ' cm', label: null });
+    }
+
+    const gap = 4; // between the sign and a line, small enough that they fit in the frame
+    const side = width / 2 + gap;
+    const front = footprint / 2 + gap;
+    const point = (x, y, z) => new THREE.Vector3(x, y, z);
+    boards.front.updateMatrix();
+    const onFace = y => point(-side, y, thickness).applyMatrix4(boards.front.matrix); // leans with the board
+    measure(point(-width / 2, 0, front), point(width / 2, 0, front), point(0, 0, 1.2), width);
+    measure(point(side, 0, -footprint / 2), point(side, 0, footprint / 2), point(1.2, 0, 0), footprint);
+    measure(onFace(0), onFace(-length), point(1.2, 0, 0), length);
+
+    function placeLabels() {
+        if (!specs) return;
+        measures.forEach(({ middle, label }) => {
+            const at = dimensions.localToWorld(middle.clone()).project(camera);
+            const x = (at.x + 1) / 2 * canvas.clientWidth;
+            const y = (1 - at.y) / 2 * canvas.clientHeight;
+            label.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)';
+        });
+    }
+
+    function setSpecs(on) {
+        specs = on;
+        measures.forEach(item => {
+            if (!item.label) {
+                item.label = document.createElement('span');
+                item.label.className = 'configurator__measure tag';
+                item.label.textContent = item.text;
+                canvas.parentElement.append(item.label);
+            }
+            item.label.hidden = !on;
+            item.line.visible = on;
+        });
+        drawAsLines(on);
+        render();
+    }
+
     let queued = false;
     function render() {
         if (queued) return;
         queued = true;
         requestAnimationFrame(() => {
             queued = false;
+            const turned = sign.rotation.y;
+            dimensions.scale.set(Math.sin(turned) > 0 ? -1 : 1, 1, Math.cos(turned) < 0 ? -1 : 1);
             renderer.render(scene, camera);
+            placeLabels();
         });
     }
 
@@ -310,11 +400,15 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
         frame(PICTURE.width, PICTURE.height);
         sign.rotation.y = viewAngle;
         scene.background = new THREE.Color(PICTURE.background);
+        measures.forEach(({ line }) => { line.visible = false; }); // the order shows the sign only,
+        drawAsLines(false);                                        // solid, whichever view is open
         renderer.render(scene, camera);
         const url = canvas.toDataURL('image/jpeg', 0.85); // read before the browser clears it
 
         // and back to what was on screen
         scene.background = null;
+        measures.forEach(({ line }) => { line.visible = specs; });
+        drawAsLines(specs);
         sign.rotation.y = angle;
         renderer.setPixelRatio(pixelRatio);
         resize();
@@ -355,7 +449,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
 
     // ---- moving a logo: drag it around its board, anywhere else turns the sign ----
     const raycaster = new THREE.Raycaster();
-    const movable = side => !artwork.blank && !!artwork[side];
+    const movable = side => !specs && !artwork.blank && !!artwork[side]; // no logo in the line drawing
 
     function aim({ clientX, clientY }) {
         const box = canvas.getBoundingClientRect();
@@ -512,6 +606,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
         spin,
         picture,
         setColor,
+        setSpecs,
         setArtwork(next) {
             artwork = next;
             drawArtwork();
@@ -716,8 +811,10 @@ function initConfigurator(root) {
     // cm each logo sits right of and above the middle of its board
     const offsets = { front: { x: 0, y: 0 }, back: { x: 0, y: 0 } };
     const moveHint = root.querySelector('[data-move-hint]');
+    const viewButtons = root.querySelectorAll('[data-view]');
+    const showingSpecs = () => root.querySelector('[data-view="specs"]').getAttribute('aria-pressed') === 'true';
     let view = null;
-    let mini = null; // the small sign in the corner, kept looking the same
+    let mini = null; // the small sign in the Buy bar, kept looking the same
 
     const barGroup = field => bar.querySelector('.object-bar__customise-group[data-field-key="' + field + '"]');
     const chosen = field => barGroup(field)?.querySelector('.choice-list__option[aria-pressed="true"]');
@@ -725,6 +822,8 @@ function initConfigurator(root) {
     const isBlank = () => !!chosen('finishes')?.hasAttribute('data-hide-sides');
     const slider = side => uploads[side].querySelector('input[type="range"]');
     const whiteSwitch = side => uploads[side].querySelector('[data-white] input');
+    // the Buy bar shows the price and the Buy button from the first choice on
+    const markConfigured = () => bar.classList.add('is-configured');
 
     // without its white box, unless it has none or they want it kept
     function pickImage(side) {
@@ -887,6 +986,7 @@ function initConfigurator(root) {
         showFile(side, image ? file.name : '');
         showError(problem);
 
+        if (image) markConfigured();
         // a logo needs a finish that carries artwork
         if (image && isBlank()) {
             barGroup('finishes')?.querySelector('.choice-list__option:not([data-hide-sides])')?.click();
@@ -950,6 +1050,7 @@ function initConfigurator(root) {
         Object.entries(design.options).forEach(([field, index]) => {
             barGroup(field)?.querySelector('.choice-list__option[data-index="' + index + '"]')?.click();
         });
+        markConfigured();
         // they can buy again without scrolling here, and the order still needs its picture
         if (Object.keys(design.logos).length) loadView();
     }
@@ -962,6 +1063,7 @@ function initConfigurator(root) {
     root.addEventListener('click', event => {
         const option = event.target.closest('[data-config-field]');
         if (!option) return;
+        markConfigured();
         barGroup(option.dataset.configField)
             ?.querySelector('.choice-list__option[data-index="' + option.dataset.configIndex + '"]')
             ?.click();
@@ -1003,6 +1105,30 @@ function initConfigurator(root) {
         });
     });
 
+    // the controls and the specs share a spot: one fades out, then the other fades in
+    let fadingOut = null;
+    function swapPanel(specs) {
+        fadingOut?.cancel(); // switched again before it had gone
+        if (specs === root.classList.contains('is-specs')) return;
+        const controls = root.querySelector('.configurator__controls');
+        const list = root.querySelector('.configurator__specs');
+        const fade = (specs ? controls : list).animate({ opacity: 0 }, { duration: 150, fill: 'forwards' });
+        fade.onfinish = () => {
+            root.classList.toggle('is-specs', specs);
+            fade.cancel(); // it is hidden now, so it can have its opacity back
+            (specs ? list : controls).animate({ opacity: [0, 1] }, 250);
+        };
+        fadingOut = fade;
+    }
+
+    viewButtons.forEach(button => button.addEventListener('click', () => {
+        const specs = button.dataset.view === 'specs';
+        viewButtons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+        swapPanel(specs);
+        view?.setSpecs(specs);
+        if (specs) turnTo(SPECS_ANGLE);
+    }));
+
     document.addEventListener('sufo:selection', sync);
     sync();
 
@@ -1025,6 +1151,7 @@ function initConfigurator(root) {
             new ResizeObserver(view.resize).observe(canvas);
             root.classList.add('is-ready');
             sync();
+            if (showingSpecs()) view.setSpecs(true); // picked while the 3D was still loading
         } catch (error) {
             console.error('sufo configurator:', error);
             root.classList.add('is-unsupported');
@@ -1039,43 +1166,24 @@ function initConfigurator(root) {
     if (document.readyState === 'complete') loadView();
     else window.addEventListener('load', loadView);
 
-    // While the big sign is out of view, a small one sits above the Buy button and
-    // turns as the page moves. It is drawn separately, so it can show up while part
-    // of the big one is still on screen.
+    // A small copy of the sign in the Buy bar, which turns as the page moves.
     function followAlong(THREE) {
         const stage = canvas.parentElement;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const corner = document.createElement('button');
         const small = document.createElement('canvas');
-        corner.type = 'button';
-        corner.className = 'corner-sign';
-        corner.title = config.text.cornerSign;
-        corner.setAttribute('aria-label', config.text.cornerSign);
-        corner.hidden = true;
-        corner.append(small);
-        // not inside the Buy bar: this one slides behind the footer
-        document.querySelector('.bottom-nav').prepend(corner);
+        bar.querySelector('.object-bar__sign').append(small);
 
-        mini = createSignView(THREE, small, config.text.placeholder, moveLogo);
+        mini = createSignView(THREE, small, config.text.placeholder, moveLogo, MINI_VIEW);
         new ResizeObserver(mini.resize).observe(small);
+        bar.classList.add('has-sign');
         sync(); // dress it like the big one
 
         function follow() {
-            const { top, bottom, height } = stage.getBoundingClientRect();
-            const returnAt = height * GONE_AT;
-            const past = bottom < returnAt; // scrolled well on beyond it
-            const away = past || top >= window.innerHeight; // or not reached yet
-            corner.hidden = !away;
-            if (away && !still.matches) {
-                // pixels scrolled since the top of the page, or since passing the big sign
-                const scrolled = past ? returnAt - bottom : window.scrollY;
-                mini.spin(scrolled / SCROLL_PER_TURN * Math.PI * 2);
-            }
+            if (still.matches) return;
+            // faces front while the big sign is at the top of the screen
+            mini.spin(-stage.getBoundingClientRect().top / SCROLL_PER_TURN * Math.PI * 2);
         }
 
-        corner.addEventListener('click', () => {
-            root.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' });
-        });
         window.addEventListener('scroll', follow, { passive: true });
         window.addEventListener('resize', follow);
         follow();
