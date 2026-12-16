@@ -450,9 +450,10 @@ figure+.wp-block-heading {
 
 .header-logo {
     --logo-width: calc(var(--space-15) + var(--space-1));
+    --logo-gap: var(--space-2);
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--logo-gap);
     text-decoration: none;
 }
 
@@ -467,7 +468,7 @@ figure+.wp-block-heading {
 
 /* once it is out of sight, the title slides into its place */
 .header-logo.is-logo-gone svg {
-    margin-left: calc(-1 * (var(--logo-width) + var(--space-2)));
+    margin-left: calc(-1 * (var(--logo-width) + var(--logo-gap)));
 }
 
 .header-logo h2 {
@@ -486,6 +487,22 @@ figure+.wp-block-heading {
 
 .header-logo__title--post {
     opacity: 0;
+    white-space: nowrap;
+}
+
+/* the model before the name: it stands on the text's line, as tall as its capitals */
+.header-logo__sign {
+    display: inline-block;
+    height: 0.7em;
+    height: 1cap;
+    width: auto;
+    margin-right: 0.3em;
+    vertical-align: baseline;
+    pointer-events: none; /* a click goes to the logo's link, not to turning the model */
+}
+
+.header-logo__sign[hidden] {
+    display: none;
 }
 
 .header-logo.is-showing-post-title .header-logo__title--objects {
@@ -3413,6 +3430,18 @@ body .cky-modal .cky-prefrence-btn-wrapper button.cky-btn-reject:hover {
 
     .object-bar.island.is-configured :is(.object-bar__edit, .object-bar__price) {
         padding-inline: var(--space-1) calc(var(--space-1) / 2);
+    }
+}
+
+/* narrow phones: a smaller logo and name, so the header's buttons stay on screen */
+@media (max-width: 400px) {
+    .header-logo {
+        --logo-width: 52px;
+        --logo-gap: 8px;
+    }
+
+    .header-logo h2 {
+        font-size: 20px;
     }
 }
 

@@ -34,6 +34,8 @@ const PICTURE = { width: 800, height: 900, background: '#f7f6f4' }; // sent with
 const KEEP_FOR = 24 * 60 * 60 * 1000; // how long a design is kept for someone who left to pay
 const SCROLL_PER_TURN = 4800; // pixels of scrolling that turn the Buy bar's sign once around
 const MINI_VIEW = { zoom: 1.25 }; // less air around the Buy bar's sign, which is tiny
+// the header's model: no air or shadow around it, so it can be exactly as tall as the capitals
+const HEADER_VIEW = { tight: true };
 
 function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -163,7 +165,8 @@ function artworkSize(image, scale) {
 
 function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // the header's model is tiny: drawn twice as fine, so its edges stay clean
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * (view.tight ? 2 : 1));
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(22, 1, 10, 2000);
@@ -248,6 +251,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
     sign.add(pin);
     for (let i = 0; i < knuckles; i++) {
         const mesh = new THREE.Mesh(knuckle, gunmetal);
+        mesh.userData.barrel = true;
         mesh.position.set(section * (i + 0.5) - hingeLength / 2, barrelY, 0);
         sign.add(mesh);
     }
@@ -366,6 +370,7 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
             queued = false;
             const turned = sign.rotation.y;
             dimensions.scale.set(Math.sin(turned) > 0 ? -1 : 1, 1, Math.cos(turned) < 0 ? -1 : 1);
+            if (view.tight) cutToSign();
             renderer.render(scene, camera);
             placeLabels();
         });
@@ -389,8 +394,56 @@ function createSignView(THREE, canvas, placeholderLabel, onMoveLogo, view = {}) 
     function resize() {
         const { clientWidth, clientHeight } = canvas;
         if (!clientWidth || !clientHeight) return;
-        frame(clientWidth, clientHeight, view);
+        if (view.tight) {
+            // the camera stays put, render() cuts its picture to the sign. Unrounded: a pixel matters here
+            const box = canvas.getBoundingClientRect();
+            renderer.setSize(box.width, box.height, false);
+        } else {
+            frame(clientWidth, clientHeight, view);
+        }
         render();
+    }
+
+    // ---- a frame cut to the sign itself, for the model in the header ----
+    const SHEET = 1000; // the whole picture it is cut from, in units of its own
+    const upright = new THREE.Vector3(0, 1, 0);
+    const spot = new THREE.Vector3();
+    const corners = []; // of the boards, feet and barrel: what its outline is made of
+    let shape = 0;      // the frame's width for its height, wide enough at every angle
+
+    // where the sign falls in the whole picture when turned this far, -1 to 1 each way
+    function extent(turn) {
+        const box = new THREE.Box2();
+        corners.forEach(corner => box.expandByPoint(spot.copy(corner).applyAxisAngle(upright, turn).project(camera)));
+        return box;
+    }
+
+    // the top of the barrel and the lowest foot touch the frame's edges, however it is turned
+    function cutToSign() {
+        camera.clearViewOffset();
+        const { min, max } = extent(sign.rotation.y);
+        const tall = (max.y - min.y) / 2 * SHEET;
+        camera.setViewOffset(SHEET, SHEET, (SHEET - tall * shape) / 2, (1 - max.y) / 2 * SHEET, tall * shape, tall);
+    }
+
+    if (view.tight) {
+        shadow.visible = false;
+        sign.updateMatrixWorld(true);
+        sign.traverse(part => {
+            if (!part.isMesh || !(part.userData.outlined || part.userData.barrel)) return;
+            const { position } = part.geometry.attributes;
+            for (let i = 0; i < position.count; i++) {
+                corners.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld));
+            }
+        });
+        frame(1, 1); // only to point the camera, resize() sizes the drawing
+        camera.clearViewOffset();
+        camera.updateMatrixWorld();
+        for (let turn = 0; turn < Math.PI * 2; turn += Math.PI / 36) {
+            const { min, max } = extent(turn);
+            shape = Math.max(shape, 2 * Math.max(-min.x, max.x) / (max.y - min.y));
+        }
+        canvas.style.aspectRatio = shape;
     }
 
     // a still of the sign turned to this angle, as a JPEG data URL
@@ -814,7 +867,7 @@ function initConfigurator(root) {
     const viewButtons = root.querySelectorAll('[data-view]');
     const showingSpecs = () => root.querySelector('[data-view="specs"]').getAttribute('aria-pressed') === 'true';
     let view = null;
-    let mini = null; // the small sign in the Buy bar, kept looking the same
+    const small = []; // the little signs in the Buy bar and the header, kept looking the same
 
     const barGroup = field => bar.querySelector('.object-bar__customise-group[data-field-key="' + field + '"]');
     const chosen = field => barGroup(field)?.querySelector('.choice-list__option[aria-pressed="true"]');
@@ -865,7 +918,7 @@ function initConfigurator(root) {
 
         const color = config.colors[chosenIndex('colors')] || {};
         view?.setColor(color);
-        mini?.setColor(color);
+        small.forEach(copy => copy.setColor(color));
         placeArtwork();
     }
 
@@ -913,12 +966,12 @@ function initConfigurator(root) {
 
         const art = { blank, front: images.front, back: images[backFrom], scale, offset };
         view?.setArtwork(art);
-        mini?.setArtwork(art);
+        small.forEach(copy => copy.setArtwork(art));
     }
 
     function turnTo(angle) {
         view?.turnTo(angle);
-        mini?.turnTo(angle);
+        small.forEach(copy => copy.turnTo(angle));
     }
 
     // the printed size, next to the slider and sent along with the order
@@ -1169,22 +1222,28 @@ function initConfigurator(root) {
     if (document.readyState === 'complete') loadView();
     else window.addEventListener('load', loadView);
 
-    // A small copy of the sign in the Buy bar, which turns as the page moves.
+    // Small copies of the sign, in the Buy bar and before its name in the header, which turn as the page moves.
     function followAlong(THREE) {
         const stage = canvas.parentElement;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const small = document.createElement('canvas');
-        bar.querySelector('.object-bar__sign').append(small);
+        const thumbnail = document.createElement('canvas');
+        bar.querySelector('.object-bar__sign').append(thumbnail);
 
-        mini = createSignView(THREE, small, config.text.placeholder, moveLogo, MINI_VIEW);
-        new ResizeObserver(mini.resize).observe(small);
+        [[thumbnail, MINI_VIEW], [document.querySelector('.header-logo__sign'), HEADER_VIEW]].forEach(([target, options]) => {
+            if (!target) return;
+            const copy = createSignView(THREE, target, config.text.placeholder, moveLogo, options);
+            new ResizeObserver(copy.resize).observe(target);
+            target.hidden = false; // the header's waits for its drawing
+            small.push(copy);
+        });
         bar.classList.add('has-sign');
-        sync(); // dress it like the big one
+        sync(); // dress them like the big one
 
         function follow() {
             if (still.matches) return;
             // faces front while the big sign is at the top of the screen
-            mini.spin(-stage.getBoundingClientRect().top / SCROLL_PER_TURN * Math.PI * 2);
+            const turn = -stage.getBoundingClientRect().top / SCROLL_PER_TURN * Math.PI * 2;
+            small.forEach(copy => copy.spin(turn));
         }
 
         window.addEventListener('scroll', follow, { passive: true });
